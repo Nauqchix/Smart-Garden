@@ -59,5 +59,3 @@ forwards them to `sg-field-node` with the CoreIOT gateway API. The dashboard's *
 | `src/sensors.*`, `src/display.*`, `src/web_local.*` | hardware drivers and the local web page |
 | `include/config.h` | pins, timings, defaults |
 | `include/ai_model.h` | AI-mode decision (replace with the TinyML export) |
-
-`include/tinyml_model.h` belongs to the old ESP-NOW design and is no longer used.

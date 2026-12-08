@@ -1,113 +1,73 @@
 # Hardware Wiring & Bring-up Guide
 
 > [!IMPORTANT]
-> Always **disconnect USB power** before plugging or unplugging jumper wires. Double-check `5V` vs `3.3V` rails so GPIO pins (3.3V logic max) are never exposed to 5V.
+> 1. Always **disconnect USB power** before plugging or unplugging jumper wires.
+> 2. On the ESP32-S3 DevKitC-1, **plug your USB cable into the `UART` port** (NOT the `USB` OTG port) for flashing and Serial Monitor output, because `GPIO20` drives the Alert LED and `ARDUINO_USB_CDC_ON_BOOT=0` is set in `platformio.ini`.
 
 ---
 
-## 1. Bill of Materials (User's Hardware)
+## 1. Node 2 — Central Hub (`ESP32-S3 DevKitC-1`, `sg-hub`)
 
-| # | Component | Host Board | Interface | Power Rail |
+Pin assignments match [`firmware/hub_esp32s3/include/config.h`](../firmware/hub_esp32s3/include/config.h). These pins avoid strapping pins (`GPIO0`, `GPIO45`, `GPIO46`), flash (`GPIO26–32`), and octal PSRAM (`GPIO35–37`).
+
+### 1.1. Core Modules (Minimum Set to Run & Demo)
+
+| Module | Module Pin | ESP32-S3 Pin | Power | Notes |
 |---|---|---|---|---|
-| 1 | **ESP32-S3 DevKit** | Central Hub | Wi-Fi / ESP-NOW / I2C / USB-C | 5V via USB-C |
-| 2 | **ESP32-C3 SuperMini** | Field Node | ESP-NOW / ADC1 / GPIO / USB-C | 5V via USB-C |
-| 3 | **LCD 16x2 with I2C Backpack** | ESP32-S3 | I2C (`0x27` / `0x3F` / `0x21`) | 5V |
-| 4 | **DHT22 Sensor** | ESP32-S3 | 1-Wire Digital | 3.3V |
-| 5 | **Soil Moisture Sensor** | ESP32-C3 Mini | Analog (`AO`) | 3.3V |
-| 6 | **Light Sensor (LDR Module)** | ESP32-C3 Mini | Analog (`AO`) | 3.3V |
-| 7 | **Rain / Water Level Sensor** | ESP32-C3 Mini | Analog (`AO`) | 3.3V |
-| 8 | **1-Channel 5V Relay Module** | ESP32-C3 Mini | Digital (`IN`) | 5V (`5V`/`VBUS`) |
+| **Soil Moisture (Capacitive)** | `VCC` | `3.3V` | 3.3V | Never feed 5V into ADC pins |
+| | `GND` | `GND` | Common GND | |
+| | `AO` | **`GPIO14`** | Analog | Calibrated `4095` (dry) / `1200` (wet) |
+| **DHT11 (or DHT22)** | `VCC` (`+`) | `3.3V` | 3.3V | Safe 3.3V logic |
+| | `GND` (`-`) | `GND` | Common GND | |
+| | `DATA` (`OUT`) | **`GPIO3`** | Digital | Firmware defaults to `DHT11`. If using **DHT22**, change `DHT11` → `DHT22` on line 10 of `src/sensors.cpp`. Bare 4-pin sensors need a `4.7kΩ–10kΩ` pull-up to `3.3V`. |
+| **Pump Relay (1-Ch 5V)** | `VCC` | **`5V`** | 5V | 5V coil engages reliably; 3.3V often fails to click |
+| | `GND` | `GND` | Common GND | |
+| | `IN` | **`GPIO4`** | Digital | Active-LOW (`RELAY_ACTIVE_LOW = true` in `config.h`) |
+| **LCD 16x2 (I2C PCF8574)** | `VCC` | **`5V`** | 5V | Best contrast at 5V |
+| | `GND` | `GND` | Common GND | |
+| | `SDA` | **`GPIO8`** | I2C | Auto-detects `0x27`, `0x3F`, or `0x21` |
+| | `SCL` | **`GPIO9`** | I2C | Shared with BH1750 |
 
-*(Note: If your light sensor is an I2C module such as **BH1750** without an `AO` pin, connect it to the shared I2C bus on the **ESP32-S3 DevKit** at `SDA=GPIO8`, `SCL=GPIO9` alongside the LCD.)*
+### 1.2. Optional Expansion Modules Supported by `hub_esp32s3`
 
----
+Leave these unconnected if you do not have them — the firmware handles missing BH1750 gracefully and continues running normally:
 
-## 2. Pin Assignment Tables
-
-### 2.1. Node 1 — ESP32-C3 SuperMini (`node_field_c3`)
-
-On ESP32-C3, **only `GPIO0–GPIO4` belong to `ADC1`**, which remains reliable while Wi-Fi/ESP-NOW is active (`GPIO5` is `ADC2` and conflicts with Wi-Fi; `GPIO2` is a strapping pin and should be avoided for analog sensors):
-
-| Component | Module Pin | ESP32-C3 SuperMini Pin | Notes |
+| Module | Module Pin | ESP32-S3 Pin | Notes |
 |---|---|---|---|
-| **Soil Moisture** | `VCC` | `3.3V` | Keep at 3.3V so `AO` never exceeds 3.3V |
-| | `GND` | `GND` | Common ground |
-| | `AO` | **`GPIO0`** | `ADC1_CH0` |
-| **Light Sensor (LDR)** | `VCC` | `3.3V` | 3.3V supply |
-| | `GND` | `GND` | Common ground |
-| | `AO` | **`GPIO1`** | `ADC1_CH1` |
-| **Rain / Water Level** | `VCC` | `3.3V` | 3.3V supply |
-| | `GND` | `GND` | Common ground |
-| | `AO` | **`GPIO3`** | `ADC1_CH3` (avoids `GPIO2` strapping pin) |
-| **1-Ch Relay Module** | `VCC` | **`5V`** *(or `VBUS`)* | 5V coil engages reliably; 3.3V often fails to click |
-| | `GND` | `GND` | Common ground with C3 |
-| | `IN` | **`GPIO4`** | Most modules are active-LOW (`RELAY_ACTIVE_LOW = true`) |
-| *Onboard LED* | *(built-in)* | `GPIO8` | Blinks on ESP-NOW TX status (active-LOW) |
+| **BH1750 Light Sensor (GY-302)** | `VCC / GND / SDA / SCL` | `3.3V / GND / GPIO8 / GPIO9` | Shared I2C bus, address `0x23` (`ADDR` low) |
+| **Alert LED (+ resistor)** | `Anode (+) / Cathode (-)` | **`GPIO20`** / `GND` | Use `220Ω–330Ω` series resistor |
+| **2-Digit 7-Segment (74HC595)** | `DIO / SCLK / RCLK` | **`GPIO5 / GPIO6 / GPIO7`** | Displays `soil_pct`; tune `SEG_COMMON_ANODE` / `SEG_SWAP_DIGITS` in `config.h` |
+| **Traffic Light Module** | `R / Y / G` | **`GPIO15 / GPIO16 / GPIO17`** | Indicates `garden_state` |
+| **Manual Push Button** | `Pin 1 / Pin 2` | **`GPIO18`** / `GND` | Internal pull-up; toggles pump manually |
 
-#### ASCII Wiring Diagram — ESP32-C3 SuperMini
+#### ASCII Wiring Overview — Core Setup (`ESP32-S3 DevKitC-1`)
 ```text
-                   +-----------------------+
-  Soil AO -------->| GPIO0 (ADC1)   5V     |--------> Relay VCC
-  Light AO ------->| GPIO1 (ADC1)   GND    |----+---> Relay GND & Sensors GND
-  Rain AO -------->| GPIO3 (ADC1)   3.3V   |----|---> Soil / Light / Rain VCC
-  Relay IN <-------| GPIO4 (OUT)    GPIO8  |---> Onboard LED
-                   +-----------------------+
-                      ESP32-C3 SuperMini
+                    +-------------------------+
+  Soil AO --------->| GPIO14             5V   |----+---> LCD 16x2 VCC
+  DHT DATA <------->| GPIO3              5V   |----|---> Relay VCC
+  Relay IN <--------| GPIO4              3.3V |----+---> Soil VCC & DHT VCC
+  LCD SDA <-------->| GPIO8 (SDA)        GND  |----+---> Common GND (All modules)
+  LCD SCL <-------->| GPIO9 (SCL)    UART USB |<=======> PC (Flash & Serial 115200)
+                    +-------------------------+
+                        ESP32-S3 DevKitC-1
 ```
 
 ---
 
-### 2.2. Node 2 — Generic ESP32-S3 DevKit (`hub_esp32s3`)
+## 2. Node 1 — Field Node (`ESP32-C3` with Tasmota, `sg-field-node`)
 
-These pins avoid boot strapping pins (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`), USB D-/D+ (`GPIO19`, `GPIO20`), and Octal PSRAM pins (`GPIO35–GPIO37` on N16R8 boards):
-
-| Component | Module Pin | ESP32-S3 DevKit Pin | Notes |
-|---|---|---|---|
-| **LCD 16x2 I2C** | `VCC` | **`5V`** *(or `VBUS`)* | 16x2 HD44780 contrast is best at 5V |
-| | `GND` | `GND` | Common ground |
-| | `SDA` | **`GPIO8`** | Default I2C SDA in `config.h` |
-| | `SCL` | **`GPIO9`** | Default I2C SCL in `config.h` |
-| **DHT22** | `VCC` (`+`) | `3.3V` | Safe 3.3V supply |
-| | `GND` (`-`) | `GND` | Common ground |
-| | `DATA` (`OUT`) | **`GPIO6`** | Bare 4-pin DHT22 needs a `4.7kΩ–10kΩ` pull-up resistor to `3.3V` (PCB modules already include one) |
-| *Onboard NeoPixel* | *(built-in)* | `GPIO48` | Standard ESP32-S3-DevKitC-1 RGB LED (some clones use `GPIO38`; update `PIN_NEOPIXEL` if needed) |
-
-#### ASCII Wiring Diagram — ESP32-S3 DevKit
-```text
-                   +-----------------------+
-  DHT22 DATA <---->| GPIO6          5V     |--------> LCD 16x2 VCC
-  LCD SDA <------->| GPIO8 (SDA)    GND    |----+---> LCD & DHT22 GND
-  LCD SCL <------->| GPIO9 (SCL)    3.3V   |----|---> DHT22 VCC
-                   |                GPIO48 |---> Onboard RGB NeoPixel
-                   +-----------------------+
-                       ESP32-S3 DevKit
-```
+Node 1 runs pre-built **Tasmota** firmware (configured via Tasmota Web UI, no custom C++ needed) and connects to the same 2.4 GHz Wi-Fi network as `sg-hub`:
+- **DHT11** temperature & humidity
+- **INA219** voltage/current/power sensor on **I2C** (`T01`)
+- **Relay** on channel 1 (`POWER1`)
+- Assign a static IP (DHCP reservation) and enter it as `TASMOTA_HOST` in `firmware/hub_esp32s3/include/secrets.h`. Set `TASMOTA_HOST ""` to disable Node 1 polling when testing the hub standalone.
 
 ---
 
-## 3. Electrical Safety & Troubleshooting Notes
+## 3. Troubleshooting & Safety Notes
 
-1. **Relay Polarity (Active-LOW vs Active-HIGH)**:
-   - Most blue 1-channel relay boards turn ON when `IN` is `LOW`. If your relay works inverted, flip `RELAY_ACTIVE_LOW` in `firmware/node_field_c3/include/config.h` between `true` and `false`.
-   - If you connect a real 5V/12V pump across `COM / NO`, **power the pump from an external supply**, never from the ESP32 `3.3V` pin.
-2. **LCD I2C Address & Contrast**:
-   - Generic PCF8574 backpacks usually use `0x27` or `0x3F`. The firmware automatically scans `{0x27, 0x3F, 0x21}` and prints all detected I2C devices on Serial.
-   - If the backlight turns on but no characters appear, turn the blue potentiometer on the back of the I2C backpack with a small screwdriver.
-3. **Probe Corrosion**:
-   - Resistive soil and rain probes corrode if left powered continuously in wet soil. Insert probes for testing/demo and wipe them dry afterward.
-4. **ADC Calibration (`RAW -> %`)**:
-   - Open the C3 Serial Monitor and record `raw` readings in dry air vs submerged water, then update `SOIL_DRY_RAW`, `SOIL_WET_RAW`, `LIGHT_DARK_RAW`, `LIGHT_BRIGHT_RAW`, `RAIN_DRY_RAW`, and `RAIN_WET_RAW` in `firmware/node_field_c3/include/config.h`.
-5. **ESP32-C3 SuperMini Upload / Serial Issues**:
-   - Keep `ARDUINO_USB_MODE=1` and `ARDUINO_USB_CDC_ON_BOOT=1` enabled (already configured in `platformio.ini`).
-   - If flashing fails, hold **BOOT**, press and release **RST**, then release **BOOT** before clicking Upload.
-
----
-
-## 4. Hardware Bring-up Checklist
-
-- [ ] **ESP32-S3**: Serial Monitor prints `STA MAC Address` and detects the LCD I2C address.
-- [ ] **ESP32-S3**: LCD clearly shows `SmartGarden` and `FW v1.0.0`.
-- [ ] **ESP32-S3**: DHT22 reports valid temperature and humidity (not `NaN`).
-- [ ] **ESP32-C3**: Soil, light, and rain raw ADC values respond cleanly when tested.
-- [ ] **ESP32-C3**: Relay clicks and its indicator LED switches cleanly via `GPIO4`.
-- [ ] **Dual-Board**: ESP32-S3 receives `SensorPacket` via ESP-NOW and sends `CommandPacket` back to toggle the Relay on C3.
+1. **No Serial output / Upload fails on ESP32-S3**: Confirm your USB cable is plugged into the **UART** port (not native USB) and is a data-capable cable.
+2. **LCD backlight is on but no text appears**: Adjust the blue contrast potentiometer on the back of the I2C PCF8574 backpack.
+3. **Relay triggers inverted (ON turns OFF)**: Toggle `RELAY_ACTIVE_LOW` in `firmware/hub_esp32s3/include/config.h` (`true` ↔ `false`).
+4. **External pump power**: If wiring a real 5V/12V pump through the relay `COM`/`NO` contacts, always power the pump from an external supply, never from the ESP32 `3.3V` regulator.
+5. **Soil calibration**: Read `soil_raw` in Serial Monitor (or `/api/status`) in dry air vs submerged water and adjust `SOIL_RAW_DRY` / `SOIL_RAW_WET` in `config.h`.
