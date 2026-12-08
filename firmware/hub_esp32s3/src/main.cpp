@@ -1,10 +1,11 @@
-// Smart Garden - Node 2 hub (ESP32-S3 DevKitC-1)
-// Contract: coreiot/DEVICE_CONTRACT.md  (device sg-hub, gateway for sg-field-node)
+// Smart Garden - Node 2 Hub (ESP32-S3 DevKit)
+// Contract: coreiot/DEVICE_CONTRACT.md (device sg-hub, gateway for sg-field-node)
 //
-//  sensors  : soil (GPIO14), DHT11 (GPIO3), BH1750 (I2C)
-//  actuators: pump relay (GPIO4), LCD 16x2, 2-digit 7-seg, traffic light, alert LED, button
-//  cloud    : CoreIOT MQTT telemetry / RPC / shared attributes / gateway / OTA
-//  local    : web server on port 80
+//  Hub sensors    : DHT22 (GPIO6), BH1750 (I2C 0x23)
+//  Hub display    : LCD 16x2 I2C (SDA=GPIO8, SCL=GPIO9) + Onboard NeoPixel (GPIO48)
+//  Field Node (C3): Soil, Rain & Pump Relay bridged via bidirectional ESP-NOW (T06)
+//  Cloud          : CoreIOT MQTT telemetry / RPC / shared attributes / gateway / HTTPS OTA
+//  Local          : Web server on port 80 (T07)
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -18,7 +19,7 @@
 #include "display.h"
 #include "garden_types.h"
 #include "irrigation.h"
-#include "node1_tasmota.h"
+#include "node1_espnow.h"
 #include "ota.h"
 #include "sensors.h"
 #include "web_local.h"
@@ -37,10 +38,15 @@ Irrigation irr;
 Node1Data n1;
 Preferences prefs;
 
+bool lastSentRelayCmd = false;
+bool lastSentAutoMode = true;
+bool relaySyncInit = false;
+
 bool lastPublishedPump = false;
 Mode lastPublishedMode = Mode::AUTO;
-bool stateDirty = true;          // pump / mode changed -> publish now
-bool gwChildConnected = false;   // v1/gateway/connect sent in this MQTT session
+bool stateDirty = true;
+bool gwChildConnected = false;
+bool wifiPrinted = false;
 uint32_t lastN1Seq = 0;
 bool lastN1Online = false;
 uint32_t lastTelemetryMs = 0;
@@ -62,16 +68,25 @@ LocalTime localNow() {
 }
 
 const char *gardenState() {
+    if (sens.rainPct >= FLOOD_RAIN_PCT) return "FLOOD_RISK";
     if (irr.pumpOn()) return "WATERING";
     if (sens.dhtOk && sens.tempC >= HEAT_STRESS_C) return "HEAT_STRESS";
-    if (sens.soilPct < irr.minSoil()) return "NEED_WATER";
-    if (n1.enabled && !n1.online) return "NODE_OFFLINE";
+    if (n1.online && sens.soilPct < irr.minSoil()) return "NEED_WATER";
+    if (!n1.online) return "NODE_OFFLINE";
     return "NORMAL";
 }
 
-void applyRelay() {
-    const bool on = irr.pumpOn();
-    digitalWrite(PIN_RELAY, (on ^ RELAY_ACTIVE_LOW) ? HIGH : LOW);
+void syncRelayToNode1(bool force = false) {
+    const bool desiredRelay = irr.pumpOn();
+    const bool isAuto = irr.mode() != Mode::MANUAL;
+    if (!node1::hasPeer()) return;
+    if (force || !relaySyncInit || desiredRelay != lastSentRelayCmd || isAuto != lastSentAutoMode) {
+        if (node1::sendCommand(desiredRelay, isAuto)) {
+            lastSentRelayCmd = desiredRelay;
+            lastSentAutoMode = isAuto;
+            relaySyncInit = true;
+        }
+    }
 }
 
 bool readBool(JsonVariantConst v, bool &out) {
@@ -89,10 +104,10 @@ void saveMode() {
     prefs.putUChar("mode", (uint8_t)irr.mode());
 }
 
-// ---------------------------------------------------------------- commands (RPC / web / button)
+// ---------------------------------------------------------------- commands (RPC / web)
 bool cmdPump(bool on) {
     irr.manual(on, millis(), sens.soilPct);
-    applyRelay();
+    syncRelayToNode1(true);
     stateDirty = true;
     return irr.pumpOn() == on;
 }
@@ -101,7 +116,7 @@ bool cmdMode(const char *name) {
     Mode m;
     if (!parseMode(name, m)) return false;
     irr.setMode(m, millis());
-    applyRelay();
+    syncRelayToNode1(true);
     saveMode();
     stateDirty = true;
     Serial.printf("[MODE] %s\n", modeName(m));
@@ -112,7 +127,7 @@ bool cmdMode(const char *name) {
 void fillHubTelemetry(JsonDocument &d, bool full) {
     char next[40];
     irr.nextIrrigationText(next, sizeof(next), localNow());
-    d["relay_on"] = irr.pumpOn();
+    d["relay_on"] = n1.online ? n1.relayOn : irr.pumpOn();
     d["mode"] = modeName(irr.mode());
     d["pump_trigger"] = triggerName(irr.trigger());
     d["next_irrigation"] = next;
@@ -120,13 +135,14 @@ void fillHubTelemetry(JsonDocument &d, bool full) {
     if (!full) return;
     d["soil_pct"] = sens.soilPct;
     d["soil_raw"] = sens.soilRaw;
+    d["rain_pct"] = sens.rainPct;
     d["dht_ok"] = sens.dhtOk;
     if (sens.dhtOk) {
         d["temperature"] = roundf(sens.tempC * 10) / 10;
         d["humidity"] = (int)roundf(sens.humidity);
     }
     if (sens.luxOk) d["lux"] = (int)roundf(sens.lux);
-    if (n1.enabled) d["node1_online"] = n1.online;
+    d["node1_online"] = n1.online;
     d["fw_version"] = FW_VERSION;
     d["rssi"] = WiFi.RSSI();
     d["uptime_s"] = millis() / 1000;
@@ -136,17 +152,10 @@ void fillHubTelemetry(JsonDocument &d, bool full) {
 void publishNode1() {
     if (!n1.online) return;
     JsonDocument v;
-    if (n1.hasDht) {
-        v["temperature"] = roundf(n1.tempC * 10) / 10;
-        v["humidity"] = (int)roundf(n1.humidity);
-    }
-    if (n1.hasIna) {
-        v["voltage"] = roundf(n1.voltage * 100) / 100;
-        v["current"] = roundf(n1.current * 1000) / 1000;
-        v["power"] = roundf(n1.power * 100) / 100;
-    }
+    v["soil_pct"] = n1.soilPct;
+    v["soil_raw"] = n1.soilRaw;
+    v["rain_pct"] = n1.rainPct;
     v["relay_on"] = n1.relayOn;
-    v["rssi"] = n1.rssi;
     coreiot::gatewayTelemetry(FIELD_DEVICE_NAME, v);
 }
 
@@ -160,7 +169,7 @@ void publishEvents() {
         d["irr_trigger"] = triggerName(ev.trigger);
         d["irr_soil"] = ev.soilPct;
         if (!ev.start) d["irr_duration_s"] = ev.durationS;
-        coreiot::telemetry(d);  // dropped while offline; the dashboard still gets relay_on
+        coreiot::telemetry(d);
         stateDirty = true;
     }
 }
@@ -199,6 +208,11 @@ void onAttributes(JsonObjectConst a) {
                       irr.stopTarget());
         stateDirty = true;
     }
+    if (a["rain_stop"].is<int>()) {
+        irr.setRainStop(a["rain_stop"].as<int>());
+        Serial.printf("[ATTR] rain_stop=%d%%\n", irr.rainStop());
+        stateDirty = true;
+    }
     if (a["schedule"].is<const char *>()) {
         const size_t n = irr.setSchedule(a["schedule"].as<const char *>());
         Serial.printf("[ATTR] schedule \"%s\" -> %u slot(s)\n", a["schedule"].as<const char *>(), (unsigned)n);
@@ -218,25 +232,35 @@ void onGatewayRpc(const char *device, int id, const char *method, JsonVariantCon
         coreiot::gatewayRpcReply(device, id, false, "use setRelay true/false");
         return;
     }
-    if (!node1::requestRelay(id, on)) coreiot::gatewayRpcReply(device, id, false, "node 1 busy or disabled");
-    // success reply is sent when the Tasmota call finishes (see handleNode1())
+    const bool ok = cmdPump(on);
+    coreiot::gatewayRpcReply(device, id, ok, ok ? nullptr : "esp-now peer not ready or higher priority active");
 }
 
 void onMqttConnected() {
     gwChildConnected = false;
     stateDirty = true;
-    lastTelemetryMs = 0;  // full telemetry right away
-    JsonDocument attrs;   // client attributes, handy for finding the local web page
+    lastTelemetryMs = 0;
+    JsonDocument attrs;
     attrs["local_ip"] = WiFi.localIP().toString();
     attrs["board"] = "ESP32-S3 DevKitC-1";
-    attrs["node1_host"] = TASMOTA_HOST;
+    attrs["sta_mac"] = WiFi.macAddress();
+    attrs["wifi_channel"] = WiFi.channel();
     coreiot::attributes(attrs);
     ota::onConnected();
 }
 
 // ---------------------------------------------------------------- loop pieces
 void handleWifi(uint32_t now) {
-    if (WiFi.status() == WL_CONNECTED) return;
+    if (WiFi.status() == WL_CONNECTED) {
+        if (!wifiPrinted) {
+            wifiPrinted = true;
+            Serial.printf("[WIFI] Connected! IP=%s | Channel=%d | STA MAC=%s\n",
+                          WiFi.localIP().toString().c_str(), WiFi.channel(),
+                          WiFi.macAddress().c_str());
+        }
+        return;
+    }
+    wifiPrinted = false;
     if (lastWifiTryMs && now - lastWifiTryMs < WIFI_RETRY_MS) return;
     lastWifiTryMs = now;
     Serial.printf("[WIFI] connecting to %s\n", WIFI_SSID);
@@ -244,29 +268,17 @@ void handleWifi(uint32_t now) {
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
-void handleButton(uint32_t now) {
-    static bool lastLevel = HIGH;
-    static uint32_t changedMs = 0;
-    static bool handled = true;
-    const bool level = digitalRead(PIN_BUTTON);
-    if (level != lastLevel) { lastLevel = level; changedMs = now; handled = false; }
-    if (!handled && level == LOW && now - changedMs > 50) {  // debounced press
-        handled = true;
-        Serial.println("[BTN] manual pump toggle");
-        cmdPump(!irr.pumpOn());
-    }
-    if (level == HIGH) handled = true;
-}
-
-void handleNode1() {
-    if (!n1.enabled) return;
+void handleNode1(uint32_t now) {
+    node1::tick(now);
     n1 = node1::snapshot();
-    node1::RelayResult r;
-    while (node1::popResult(r)) {
-        coreiot::gatewayRpcReply(FIELD_DEVICE_NAME, r.rpcId, r.success, r.success ? nullptr : "tasmota error");
-        n1 = node1::snapshot();
-        lastN1Seq = 0;  // force telemetry with the new relay state
+
+    if (n1.online) {
+        sens.soilRaw = n1.soilRaw;
+        sens.soilPct = n1.soilPct;
+        sens.rainRaw = n1.rainRaw;
+        sens.rainPct = n1.rainPct;
     }
+
     if (!coreiot::connected()) return;
     if (n1.online && !gwChildConnected) {
         gwChildConnected = coreiot::gatewayConnect(FIELD_DEVICE_NAME, FIELD_DEVICE_TYPE);
@@ -278,7 +290,7 @@ void handleNode1() {
     }
     if (n1.online != lastN1Online) {
         lastN1Online = n1.online;
-        stateDirty = true;  // node1_online / garden_state changed
+        stateDirty = true;
         lastTelemetryMs = 0;
     }
     if (n1.online && n1.seq != lastN1Seq) {
@@ -301,7 +313,7 @@ void handleTelemetry(uint32_t now) {
         }
     } else if (stateDirty) {
         JsonDocument d;
-        fillHubTelemetry(d, false);  // small state update right after a change
+        fillHubTelemetry(d, false);
         if (coreiot::telemetry(d)) {
             stateDirty = false;
             lastPublishedPump = irr.pumpOn();
@@ -311,24 +323,20 @@ void handleTelemetry(uint32_t now) {
 }
 
 void handleDisplay(uint32_t now) {
-    segShowNumber(sens.soilPct);
-
     const char *gs = gardenState();
     Light l = Light::GREEN;
-    if (!strcmp(gs, "WATERING")) l = Light::GREEN_BLINK;
+    if (!strcmp(gs, "FLOOD_RISK")) l = Light::BLUE;
+    else if (!strcmp(gs, "WATERING")) l = Light::GREEN_BLINK;
     else if (!strcmp(gs, "HEAT_STRESS")) l = Light::RED;
     else if (!strcmp(gs, "NEED_WATER")) l = Light::YELLOW;
     else if (!strcmp(gs, "NODE_OFFLINE")) l = Light::YELLOW_BLINK;
-    if (!sens.dhtOk) l = Light::RED_BLINK;  // sensor fault overrides
-    trafficSet(l);
-
-    // alert LED: same idea as Watering_System_gateway (dry soil or DHT error)
-    alertLedSet(!sens.dhtOk || sens.soilPct < irr.minSoil());
+    if (!sens.dhtOk) l = Light::RED_BLINK;
+    statusLedSet(l);
     displayTick(now);
 
     if (lastLcdPageMs && now - lastLcdPageMs < LCD_PAGE_MS) return;
     lastLcdPageMs = now;
-    char l0[17], l1[17], next[40];
+    char l0[17], l1[17];
     switch (lcdPage) {
         case 0:
             if (sens.dhtOk) snprintf(l0, sizeof(l0), "T%.1f H%.0f S%d%%", sens.tempC, sens.humidity, sens.soilPct);
@@ -336,10 +344,9 @@ void handleDisplay(uint32_t now) {
             snprintf(l1, sizeof(l1), "%-8s Pump %s", modeName(irr.mode()), irr.pumpOn() ? "ON" : "OFF");
             break;
         case 1:
-            if (sens.luxOk) snprintf(l0, sizeof(l0), "Lux %d", (int)sens.lux);
-            else snprintf(l0, sizeof(l0), "Lux --");
-            irr.nextIrrigationText(next, sizeof(next), localNow());
-            snprintf(l1, sizeof(l1), "%s", next);
+            if (sens.luxOk) snprintf(l0, sizeof(l0), "Lux %d R%d%%", (int)sens.lux, sens.rainPct);
+            else snprintf(l0, sizeof(l0), "Lux -- R%d%%", sens.rainPct);
+            snprintf(l1, sizeof(l1), "%s %s", gs, n1.online ? "C3OK" : "C3--");
             break;
         default:
             snprintf(l0, sizeof(l0), "WiFi %s MQTT %s", WiFi.status() == WL_CONNECTED ? "OK" : "--",
@@ -357,6 +364,7 @@ void webStatus(JsonDocument &d) {
     d["mqtt"] = coreiot::connected();
     d["min_soil"] = irr.minSoil();
     d["max_soil"] = irr.maxSoil();
+    d["rain_stop"] = irr.rainStop();
 }
 
 bool webMode(const char *m) { return cmdMode(m); }
@@ -364,14 +372,9 @@ bool webMode(const char *m) { return cmdMode(m); }
 }  // namespace
 
 void setup() {
-    // relay OFF before anything else, so a reboot never starts the pump
-    pinMode(PIN_RELAY, OUTPUT);
-    digitalWrite(PIN_RELAY, RELAY_ACTIVE_LOW ? HIGH : LOW);
-    pinMode(PIN_BUTTON, INPUT_PULLUP);
-
     Serial.begin(115200);
-    delay(300);
-    Serial.printf("\n[BOOT] Smart Garden hub %s %s\n", FW_TITLE, FW_VERSION);
+    delay(400);
+    Serial.printf("\n[BOOT] Smart Garden Hub %s %s\n", FW_TITLE, FW_VERSION);
 
     Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
     Wire.setTimeOut(20);
@@ -383,13 +386,16 @@ void setup() {
     const uint8_t savedMode = prefs.getUChar("mode", (uint8_t)Mode::AUTO);
     irr.setMode(savedMode <= (uint8_t)Mode::AI ? (Mode)savedMode : Mode::AUTO, millis());
     irr.setThresholds(DEFAULT_MIN_SOIL, DEFAULT_MAX_SOIL);
+    irr.setRainStop(DEFAULT_RAIN_STOP);
     lastPublishedMode = irr.mode();
 
-    WiFi.mode(WIFI_STA);
+    WiFi.mode(WIFI_AP_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     lastWifiTryMs = millis();
     configTzTime(TZ_INFO, "pool.ntp.org", "time.google.com");
+
+    node1::begin();
 
     coreiot::Handlers h;
     h.rpc = onRpc;
@@ -398,10 +404,9 @@ void setup() {
     h.connected = onMqttConnected;
     coreiot::begin(COREIOT_HOST, COREIOT_PORT, COREIOT_TOKEN, h);
     ota::begin(COREIOT_HOST, COREIOT_TOKEN);
-    node1::begin(TASMOTA_HOST, TASMOTA_PASSWORD);
-    n1 = node1::snapshot();
     web::begin(webStatus, cmdPump, webMode);
-    Serial.printf("[BOOT] mode=%s min=%d max=%d\n", modeName(irr.mode()), irr.minSoil(), irr.maxSoil());
+    Serial.printf("[BOOT] mode=%s min=%d max=%d rain_stop=%d\n", modeName(irr.mode()), irr.minSoil(),
+                  irr.maxSoil(), irr.rainStop());
 }
 
 void loop() {
@@ -409,23 +414,21 @@ void loop() {
 
     handleWifi(now);
     sensorsUpdate(now, sens);
+    handleNode1(now);
     irr.tick(now, sens, localNow());
-    applyRelay();
-    handleButton(now);
+    syncRelayToNode1();
 
     coreiot::loop(now);
     publishEvents();
-    handleNode1();
     handleTelemetry(now);
     handleDisplay(now);
     web::loop();
 
     if (ota::pending() && WiFi.status() == WL_CONNECTED) {
-        // never leave the pump running while flashing
         if (irr.pumpOn()) cmdPump(false);
-        applyRelay();
+        syncRelayToNode1(true);
         lcdShow("OTA update...", "do not power off");
-        ota::run();  // reboots on success
+        ota::run();
     }
     delay(5);
 }

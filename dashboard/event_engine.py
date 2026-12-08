@@ -1,8 +1,8 @@
 """Event detection, SQLite persistence, and demo simulation for Smart Garden (N06).
 
-Aligned with ``coreiot/DEVICE_CONTRACT.md`` for both:
-- ``sg-hub`` (ESP32-S3 DevKitC-1)
-- ``sg-field-node`` (ESP32-C3 Tasmota via gateway)
+Aligned with the 2-board ESP-NOW + CoreIOT hardware architecture:
+- ``sg-hub`` (ESP32-S3 DevKitC-1): DHT22, BH1750 (I2C), LCD 16x2, TinyML, Web Server, OTA
+- ``sg-field-node`` (ESP32-C3 SuperMini): Soil Moisture, Rain/Water Level, Pump Relay
 """
 
 from __future__ import annotations
@@ -78,12 +78,20 @@ class EventStore:
                     temperature REAL,
                     humidity REAL,
                     lux REAL,
-                    relay_on INTEGER NOT NULL,
-                    node1_power REAL,
-                    node1_current REAL
+                    rain_pct INTEGER,
+                    relay_on INTEGER NOT NULL
                 )
                 """
             )
+            # Handle schema migration cleanly if an older events.db exists locally
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(telemetry_history)").fetchall()
+            }
+            if "lux" not in cols:
+                conn.execute("ALTER TABLE telemetry_history ADD COLUMN lux REAL")
+            if "rain_pct" not in cols:
+                conn.execute("ALTER TABLE telemetry_history ADD COLUMN rain_pct INTEGER")
             conn.commit()
 
     def record_event(self, event: DetectedEvent, ts: str | None = None) -> int:
@@ -115,12 +123,13 @@ class EventStore:
     ) -> None:
         stamp = ts or utc_now_iso()
         node1 = node1 or {}
+        rain_pct = hub.get("rain_pct", node1.get("rain_pct"))
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO telemetry_history (
-                    ts, soil_pct, temperature, humidity, lux, relay_on, node1_power, node1_current
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ts, soil_pct, temperature, humidity, lux, rain_pct, relay_on
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     stamp,
@@ -128,9 +137,8 @@ class EventStore:
                     hub.get("temperature") if hub.get("dht_ok", True) else None,
                     hub.get("humidity") if hub.get("dht_ok", True) else None,
                     hub.get("lux"),
+                    rain_pct,
                     1 if hub.get("relay_on") else 0,
-                    node1.get("power"),
-                    node1.get("current"),
                 ),
             )
             conn.execute(
@@ -177,7 +185,7 @@ class EventStore:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT id, ts, soil_pct, temperature, humidity, lux, relay_on, node1_power, node1_current
+                SELECT id, ts, soil_pct, temperature, humidity, lux, rain_pct, relay_on
                 FROM telemetry_history ORDER BY id DESC LIMIT ?
                 """,
                 (limit,),
@@ -221,7 +229,7 @@ class EventStore:
 
 
 class EventDetector:
-    """Stateful detector implementing all alarms and transition events in DEVICE_CONTRACT.md."""
+    """Stateful detector implementing alarms and transitions for sg-hub and sg-field-node."""
 
     def __init__(self) -> None:
         self._alarms: dict[tuple[str, str], dict[str, Any]] = {}
@@ -285,7 +293,6 @@ class EventDetector:
         node1: dict[str, Any] | None = None,
         now_monotonic: float | None = None,
     ) -> list[DetectedEvent]:
-        """Compare current ``hub`` and ``node1`` snapshots with prior state and return events."""
         events: list[DetectedEvent] = []
         node1 = node1 or {}
         now_s = now_monotonic if now_monotonic is not None else datetime.now(timezone.utc).timestamp()
@@ -306,6 +313,21 @@ class EventDetector:
                 payload={"soil_pct": soil_val, "min_soil": min_soil},
             )
 
+        rain_pct = hub.get("rain_pct", node1.get("rain_pct"))
+        if rain_pct is not None:
+            rain_val = int(rain_pct)
+            self._update_hysteresis(
+                events,
+                device="sg-field-node",
+                alarm_type="FLOOD_RISK",
+                severity="CRITICAL",
+                raise_cond=rain_val >= 70,
+                clear_cond=rain_val < 50,
+                raise_msg=f"Heavy rain / high water level detected ({rain_val}% >= 70%)",
+                clear_msg=f"Rain / water level subsided to {rain_val}% (< 50%)",
+                payload={"rain_pct": rain_val},
+            )
+
         dht_ok = hub.get("dht_ok", True)
         self._update_hysteresis(
             events,
@@ -314,8 +336,8 @@ class EventDetector:
             severity="MAJOR",
             raise_cond=dht_ok is False,
             clear_cond=dht_ok is True,
-            raise_msg="Hub DHT11 sensor read failure (dht_ok=false)",
-            clear_msg="Hub DHT11 sensor recovered (dht_ok=true)",
+            raise_msg="Hub DHT22 sensor read failure (dht_ok=false)",
+            clear_msg="Hub DHT22 sensor recovered (dht_ok=true)",
             payload={"dht_ok": dht_ok},
         )
 
@@ -343,12 +365,11 @@ class EventDetector:
                 severity="WARNING",
                 raise_cond=not n1_online,
                 clear_cond=n1_online,
-                raise_msg="Node 1 (sg-field-node) went offline",
-                clear_msg="Node 1 (sg-field-node) is back online",
+                raise_msg="ESP32-C3 Field Node (sg-field-node) went offline on ESP-NOW",
+                clear_msg="ESP32-C3 Field Node (sg-field-node) is back online",
                 payload={"node1_online": n1_online},
             )
 
-        # Irrigation START / STOP detection (prefer explicit CoreIOT irr_event if new, else relay_on edge)
         irr_event = hub.get("irr_event")
         irr_ts = hub.get("irr_event_ts")
         handled_irr_from_cloud = False
@@ -400,7 +421,7 @@ class EventDetector:
                             event_type="IRRIGATION_START",
                             severity="INFO",
                             status="EVENT",
-                            message=f"Pump turned ON ({trig}) at soil {soil_pct}%",
+                            message=f"Pump Relay turned ON ({trig}) at soil {soil_pct}%",
                             payload={"trigger": trig, "soil_pct": soil_pct},
                         )
                     )
@@ -417,7 +438,7 @@ class EventDetector:
                             event_type="IRRIGATION_STOP",
                             severity="INFO",
                             status="EVENT",
-                            message=f"Pump turned OFF after {dur}s, soil {soil_pct}%",
+                            message=f"Pump Relay turned OFF after {dur}s, soil {soil_pct}%",
                             payload={"trigger": trig, "duration_s": dur, "soil_pct": soil_pct},
                         )
                     )
@@ -453,38 +474,7 @@ class EventDetector:
 
         self._prev_hub = dict(hub)
 
-        # Node 1 (sg-field-node) evaluations
         if node1:
-            n1_temp = node1.get("temperature")
-            if n1_temp is not None:
-                n1_tval = float(n1_temp)
-                self._update_hysteresis(
-                    events,
-                    device="sg-field-node",
-                    alarm_type="HEAT_STRESS",
-                    severity="MAJOR",
-                    raise_cond=n1_tval > 38.0,
-                    clear_cond=n1_tval < 35.0,
-                    raise_msg=f"Node 1 heat stress detected: {n1_tval:.1f} C (> 38.0 C)",
-                    clear_msg=f"Node 1 temperature cooled to {n1_tval:.1f} C (< 35.0 C)",
-                    payload={"temperature": n1_tval},
-                )
-
-            n1_curr = node1.get("current")
-            if n1_curr is not None:
-                cval = float(n1_curr)
-                self._update_hysteresis(
-                    events,
-                    device="sg-field-node",
-                    alarm_type="OVER_CURRENT",
-                    severity="MAJOR",
-                    raise_cond=cval > 1.0,
-                    clear_cond=cval < 0.8,
-                    raise_msg=f"Node 1 over-current detected: {cval:.3f} A (> 1.0 A)",
-                    clear_msg=f"Node 1 current normalized: {cval:.3f} A (< 0.8 A)",
-                    payload={"current": cval, "power": node1.get("power")},
-                )
-
             if self._prev_node1 and "relay_on" in node1:
                 n1_relay = bool(node1["relay_on"])
                 if n1_relay != bool(self._prev_node1.get("relay_on")):
@@ -494,7 +484,7 @@ class EventDetector:
                             event_type="NODE1_RELAY_CHANGED",
                             severity="INFO",
                             status="EVENT",
-                            message=f"Node 1 relay turned {'ON' if n1_relay else 'OFF'}",
+                            message=f"ESP32-C3 physical relay confirmed {'ON' if n1_relay else 'OFF'}",
                             payload={"relay_on": n1_relay},
                         )
                     )
@@ -511,9 +501,9 @@ class DemoSimulator:
         self.mode = "AUTO"
         self.min_soil = 40
         self.max_soil = 80
+        self.rain_stop = 50
         self.pump_on = False
         self.pump_trigger = "NONE"
-        self.node1_relay = False
         self._soil = 52
         self._manual_override = False
 
@@ -527,30 +517,32 @@ class DemoSimulator:
             self.mode = mode
             if mode != "MANUAL":
                 self._manual_override = False
-        if pump is not None:
-            self.pump_on = pump
-            self.pump_trigger = "MANUAL" if pump else "NONE"
+        target_pump = pump if pump is not None else node1_relay
+        if target_pump is not None:
+            self.pump_on = target_pump
+            self.pump_trigger = "MANUAL" if target_pump else "NONE"
             self._manual_override = True
             self.mode = "MANUAL"
-        if node1_relay is not None:
-            self.node1_relay = node1_relay
 
     def step(self) -> tuple[dict[str, Any], dict[str, Any]]:
         self.tick += 1
         phase = self.tick % 24
 
-        # Simulate temperature wave hitting >38 C around phase 13-15
-        temp = 31.0 + (9.0 if 12 <= phase <= 15 else 2.5 if 9 <= phase <= 17 else 0.0)
-        humidity = max(38, int(round(72 - (temp - 30.0) * 2.5)))
-        lux = 32500 if 11 <= phase <= 16 else 14200
+        temp = 30.5 + (8.5 if 12 <= phase <= 14 else 2.5 if 9 <= phase <= 15 else 0.0)
+        humidity = max(40, int(round(74 - (temp - 30.0) * 2.5)))
+        lux = 33500 if 11 <= phase <= 14 else (2400 if 16 <= phase <= 18 else 14200)
+        rain_pct = 76 if phase in {16, 17} else (20 if phase == 18 else 0)
 
-        # Simulate soil drying and AUTO watering recovery
+        if rain_pct >= self.rain_stop and self.pump_on and self.mode != "MANUAL":
+            self.pump_on = False
+            self.pump_trigger = "NONE"
+
         if not self.pump_on:
-            self._soil = max(30, self._soil - 4)
+            self._soil = min(85, self._soil + 5) if rain_pct >= 50 else max(30, self._soil - 4)
         else:
-            self._soil = min(70, self._soil + 6)
+            self._soil = min(72, self._soil + 6)
 
-        if not self._manual_override and self.mode in {"AUTO", "AI"}:
+        if not self._manual_override and self.mode in {"AUTO", "AI"} and rain_pct < self.rain_stop:
             midpoint = (self.min_soil + self.max_soil) // 2
             if not self.pump_on and self._soil <= self.min_soil:
                 self.pump_on = True
@@ -559,11 +551,13 @@ class DemoSimulator:
                 self.pump_on = False
                 self.pump_trigger = "NONE"
 
-        n1_online = phase not in {18, 19}
-        if temp > 38.0:
-            gstate = "HEAT_STRESS"
+        n1_online = phase not in {20, 21}
+        if rain_pct >= 70:
+            gstate = "FLOOD_RISK"
         elif self.pump_on:
             gstate = "WATERING"
+        elif temp >= 38.0:
+            gstate = "HEAT_STRESS"
         elif self._soil < self.min_soil:
             gstate = "NEED_WATER"
         elif not n1_online:
@@ -571,17 +565,19 @@ class DemoSimulator:
         else:
             gstate = "NORMAL"
 
+        soil_raw = int(3800 - (self._soil / 100.0) * (3800 - 1300))
         hub = {
             "soil_pct": self._soil,
-            "soil_raw": int(4095 - (self._soil / 100.0) * (4095 - 1200)),
+            "soil_raw": soil_raw,
             "temperature": round(temp, 1),
             "humidity": humidity,
             "dht_ok": True,
             "lux": lux,
+            "rain_pct": rain_pct,
             "relay_on": self.pump_on,
             "mode": self.mode,
             "pump_trigger": self.pump_trigger,
-            "next_irrigation": "06:00 (SCHEDULE, 300 s)" if self.mode == "SCHEDULE" else "-",
+            "next_irrigation": "06:00 (SCHEDULE, 300 s)" if self.mode == "SCHEDULE" else f"Soil<={self.min_soil}% & Rain<{self.rain_stop}%",
             "garden_state": gstate,
             "node1_online": n1_online,
             "fw_version": "2.0.0-demo",
@@ -591,18 +587,14 @@ class DemoSimulator:
             "mqtt": True,
             "min_soil": self.min_soil,
             "max_soil": self.max_soil,
+            "rain_stop": self.rain_stop,
         }
 
-        n1_current = 1.12 if phase == 16 else (0.35 if self.node1_relay else 0.025)
-        n1_voltage = 5.04
         node1 = {
             "online": n1_online,
-            "temperature": round(temp - 0.8, 1),
-            "humidity": min(95, humidity + 3),
-            "voltage": n1_voltage,
-            "current": round(n1_current, 3),
-            "power": round(n1_voltage * n1_current, 2),
-            "relay_on": self.node1_relay,
-            "rssi": -61,
+            "soil_pct": self._soil,
+            "soil_raw": soil_raw,
+            "rain_pct": rain_pct,
+            "relay_on": self.pump_on,
         }
         return hub, node1

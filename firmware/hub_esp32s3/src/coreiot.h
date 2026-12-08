@@ -1,7 +1,7 @@
 #pragma once
 
 // CoreIOT (ThingsBoard) MQTT client for sg-hub: telemetry, RPC, shared attributes and
-// the gateway API used to forward the Tasmota Node 1 (sg-field-node).
+// the gateway API used to forward the ESP-NOW Node 1 (sg-field-node).
 
 #include <ArduinoJson.h>
 

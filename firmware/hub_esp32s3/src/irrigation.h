@@ -1,12 +1,12 @@
 #pragma once
 
-// Irrigation controller: modes, trigger priority, AUTO thresholds, schedule slots, AI mode.
-// Ported from Watering_System_gateway/gateway_v3_no_pump_cmd.py. Plain C++ (no Arduino calls)
-// so the logic does not depend on hardware timing.
+// Irrigation controller: modes, trigger priority, AUTO thresholds, rain safety, schedule slots, AI mode.
+// Plain C++ (no Arduino calls) so the logic does not depend on hardware timing.
 
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "garden_types.h"
 
 struct IrrigationEvent {
@@ -36,11 +36,14 @@ public:
     int maxSoil() const { return maxSoil_; }
     int stopTarget() const { return (minSoil_ + maxSoil_) / 2; }
 
+    void setRainStop(int pct);
+    int rainStop() const { return rainStop_; }
+
     // "06:00/300,17:30/300" -> HH:MM start, duration in seconds. Returns slots parsed.
     size_t setSchedule(const char *spec);
     size_t slotCount() const { return slotCount_; }
 
-    // Manual command (RPC setPump, web UI, push button). Returns true if the pump state matches.
+    // Manual command (RPC setPump, web UI). Returns true if the pump state matches.
     bool manual(bool on, uint32_t nowMs, int soilPct);
 
     // Call every loop.
@@ -64,8 +67,9 @@ private:
     bool allowedInMode(Trigger t) const;
 
     Mode mode_ = Mode::AUTO;
-    int minSoil_ = 40;
-    int maxSoil_ = 80;
+    int minSoil_ = DEFAULT_MIN_SOIL;
+    int maxSoil_ = DEFAULT_MAX_SOIL;
+    int rainStop_ = DEFAULT_RAIN_STOP;
     Slot slots_[MAX_SLOTS] = {};
     size_t slotCount_ = 0;
 

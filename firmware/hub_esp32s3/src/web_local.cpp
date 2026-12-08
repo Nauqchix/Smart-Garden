@@ -16,13 +16,14 @@ h1{font-size:20px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(
 .c{background:#fff;border-radius:8px;padding:12px}.l{font-size:12px;color:#666}.v{font-size:22px;font-weight:600}
 button{padding:10px 14px;margin:4px 4px 0 0;border:1px solid #2e7d32;background:#fff;color:#2e7d32;border-radius:6px}
 button.on{background:#2e7d32;color:#fff}</style></head><body>
-<h1>Smart Garden hub (local)</h1><div class="g" id="cards"></div>
-<h3>Pump</h3><button onclick="pump(1)">ON</button><button onclick="pump(0)">OFF</button>
+<h1>Smart Garden Hub (Local)</h1><div class="g" id="cards"></div>
+<h3>Pump Relay (Node 1)</h3><button onclick="pump(1)">ON</button><button onclick="pump(0)">OFF</button>
 <h3>Mode</h3><div id="modes"></div>
 <script>
 const F=[["soil_pct","Soil","%"],["temperature","Temperature","°C"],["humidity","Humidity","%"],
-["lux","Light","lx"],["relay_on","Pump",""],["mode","Mode",""],["pump_trigger","Trigger",""],
-["garden_state","State",""],["next_irrigation","Next",""],["node1_online","Node 1",""],["mqtt","CoreIOT",""]];
+["lux","Light","lx"],["rain_pct","Rain / Water","%"],["relay_on","Pump",""],["mode","Mode",""],
+["pump_trigger","Trigger",""],["garden_state","State",""],["next_irrigation","Next",""],
+["node1_online","Node 1",""],["mqtt","CoreIOT",""]];
 async function refresh(){const s=await (await fetch('/api/status')).json();
 document.getElementById('cards').innerHTML=F.map(([k,l,u])=>{let v=s[k];
 if(typeof v==='boolean')v=v?'ON':'OFF';if(v===undefined||v===null)v='-';

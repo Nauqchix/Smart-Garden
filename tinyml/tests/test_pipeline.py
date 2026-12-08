@@ -25,13 +25,16 @@ class TestTinyMLCollector(unittest.TestCase):
             "humidity": 62,
             "dht_ok": True,
             "soil_pct": 37,
+            "lux": 14500.5,
+            "rain_pct": 5,
         }
         row = extract_esp32_sample(payload, label=1)
         self.assertIsNotNone(row)
         self.assertEqual(row["temperature"], 31.4)
         self.assertEqual(row["humidity"], 62.0)
         self.assertEqual(row["soil_pct"], 37)
-        self.assertEqual(row["lux"], 0.0)
+        self.assertEqual(row["lux"], 14500.5)
+        self.assertEqual(row["rain_pct"], 5)
         self.assertEqual(row["min_soil"], 40)
         self.assertEqual(row["should_water"], 1)
 
@@ -64,16 +67,16 @@ class TestTinyMLExporter(unittest.TestCase):
         ]
         tree_cpp = render_tree_header(nodes, sample_count=100, test_acc=0.95, cv_acc=0.94, medians=medians)
         self.assertIn(
-            "inline bool ai_should_water(float tempC, float humidity, int soilPct, float lux, int minSoil)",
+            "inline bool ai_should_water(float tempC, float humidity, int soilPct, float lux, int rainPct,",
             tree_cpp,
         )
         self.assertIn("isfinite(tempC)", tree_cpp)
         self.assertIn("soilMargin <= -2.5000f", tree_cpp)
 
         mlp_cpp = render_mlp_header(
-            means=[30.0, 60.0, 0.0, 12000.0],
-            scales=[3.0, 10.0, 15.0, 8000.0],
-            w1=[[0.1, -0.2], [0.3, 0.4], [-0.5, 0.6], [0.7, -0.8]],
+            means=[30.0, 60.0, 0.0, 12000.0, 10.0],
+            scales=[3.0, 10.0, 15.0, 8000.0, 20.0],
+            w1=[[0.1, -0.2], [0.3, 0.4], [-0.5, 0.6], [0.7, -0.8], [0.2, -0.3]],
             b1=[0.1, -0.1],
             w2=[0.5, -0.4],
             b2=0.05,
@@ -83,10 +86,10 @@ class TestTinyMLExporter(unittest.TestCase):
             medians=medians,
         )
         self.assertIn(
-            "inline bool ai_should_water(float tempC, float humidity, int soilPct, float lux, int minSoil)",
+            "inline bool ai_should_water(float tempC, float humidity, int soilPct, float lux, int rainPct,",
             mlp_cpp,
         )
-        self.assertIn("W1[4][2]", mlp_cpp)
+        self.assertIn("W1[5][2]", mlp_cpp)
 
     @unittest.skipUnless(
         importlib.util.find_spec("pandas") and importlib.util.find_spec("sklearn"),

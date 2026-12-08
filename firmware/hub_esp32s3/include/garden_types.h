@@ -43,6 +43,8 @@ inline const char *triggerName(Trigger t) {
 struct SensorData {
     int soilRaw = 0;
     int soilPct = 0;
+    int rainRaw = 0;
+    int rainPct = 0;
     float tempC = NAN;
     float humidity = NAN;
     bool dhtOk = false;
@@ -51,16 +53,11 @@ struct SensorData {
 };
 
 struct Node1Data {
-    bool enabled = false;   // TASMOTA_HOST configured
     bool online = false;
-    bool hasDht = false;
-    bool hasIna = false;
-    float tempC = NAN;
-    float humidity = NAN;
-    float voltage = NAN;
-    float current = NAN;
-    float power = NAN;
+    int soilRaw = 0;
+    int soilPct = 0;
+    int rainRaw = 0;
+    int rainPct = 0;
     bool relayOn = false;
-    int rssi = 0;
-    uint32_t seq = 0;       // increments on every successful poll
+    uint32_t seq = 0;
 };

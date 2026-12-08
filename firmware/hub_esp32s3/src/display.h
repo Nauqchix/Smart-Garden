@@ -2,13 +2,11 @@
 
 #include <stdint.h>
 
-// LCD 16x2 (PCF8574), 2-digit 7-segment (2x 74HC595), traffic light module, alert LED.
-enum class Light : uint8_t { GREEN, GREEN_BLINK, YELLOW, YELLOW_BLINK, RED, RED_BLINK, OFF };
+// LCD 16x2 I2C (PCF8574) + Onboard RGB NeoPixel status indicator.
+enum class Light : uint8_t { GREEN, GREEN_BLINK, YELLOW, YELLOW_BLINK, RED, RED_BLINK, BLUE, OFF };
 
-void displayBegin();                       // after Wire.begin()
+void displayBegin();              // Call after Wire.begin()
 void lcdShow(const char *line0, const char *line1);
 bool lcdPresent();
-void segShowNumber(int value);             // 0..99, negative = "--"
-void trafficSet(Light l);
-void alertLedSet(bool blinking);
-void displayTick(uint32_t nowMs);          // drives blinking
+void statusLedSet(Light l);
+void displayTick(uint32_t nowMs); // Drives NeoPixel blinking

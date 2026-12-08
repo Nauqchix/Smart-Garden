@@ -22,6 +22,7 @@ class TestEventDetector(unittest.TestCase):
             "humidity": 65,
             "dht_ok": True,
             "lux": 12000,
+            "rain_pct": 0,
             "relay_on": False,
             "mode": "AUTO",
             "pump_trigger": "NONE",
@@ -30,11 +31,8 @@ class TestEventDetector(unittest.TestCase):
         }
         self.base_n1 = {
             "online": True,
-            "temperature": 29.5,
-            "humidity": 66,
-            "voltage": 5.02,
-            "current": 0.05,
-            "power": 0.25,
+            "soil_pct": 55,
+            "rain_pct": 0,
             "relay_on": False,
         }
 
@@ -51,53 +49,42 @@ class TestEventDetector(unittest.TestCase):
         self.assertEqual([e.event_type for e in evs2], ["DRY_SOIL_CLEARED"])
         self.assertEqual(len(self.det.active_alarms), 0)
 
-    def test_heat_stress_hysteresis_both_devices(self) -> None:
+    def test_flood_risk_and_heat_stress_hysteresis(self) -> None:
         self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=1.0)
-        hot_hub = {**self.base_hub, "temperature": 38.5}
-        hot_n1 = {**self.base_n1, "temperature": 39.0}
-        evs = self.det.evaluate(hot_hub, hot_n1, now_monotonic=2.0)
-        self.assertEqual([(e.device, e.event_type) for e in evs], [
+        storm_hub = {**self.base_hub, "temperature": 38.5, "rain_pct": 75}
+        storm_n1 = {**self.base_n1, "rain_pct": 75}
+        evs = self.det.evaluate(storm_hub, storm_n1, now_monotonic=2.0)
+        self.assertEqual({(e.device, e.event_type) for e in evs}, {
+            ("sg-field-node", "FLOOD_RISK"),
             ("sg-hub", "HEAT_STRESS"),
-            ("sg-field-node", "HEAT_STRESS"),
-        ])
+        })
 
-        # 36.0 C stays inside hysteresis band (should NOT clear)
-        mid_hub = {**self.base_hub, "temperature": 36.0}
-        mid_n1 = {**self.base_n1, "temperature": 36.0}
-        evs_mid = self.det.evaluate(mid_hub, mid_n1, now_monotonic=3.0)
-        self.assertEqual(evs_mid, [])
+        # 55% rain and 36.0 C stay inside hysteresis bands (must NOT clear)
+        mid_hub = {**self.base_hub, "temperature": 36.0, "rain_pct": 55}
+        mid_n1 = {**self.base_n1, "rain_pct": 55}
+        self.assertEqual(self.det.evaluate(mid_hub, mid_n1, now_monotonic=3.0), [])
         self.assertEqual(len(self.det.active_alarms), 2)
 
-        # Below 35.0 C clears both alarms
-        cool_hub = {**self.base_hub, "temperature": 34.5}
-        cool_n1 = {**self.base_n1, "temperature": 34.0}
-        evs_cool = self.det.evaluate(cool_hub, cool_n1, now_monotonic=4.0)
-        self.assertEqual([e.event_type for e in evs_cool], ["HEAT_STRESS_CLEARED", "HEAT_STRESS_CLEARED"])
+        # Below 50% rain and <35.0 C clear both alarms
+        cool_hub = {**self.base_hub, "temperature": 34.5, "rain_pct": 20}
+        cool_n1 = {**self.base_n1, "rain_pct": 20}
+        evs_clear = self.det.evaluate(cool_hub, cool_n1, now_monotonic=4.0)
+        self.assertEqual({e.event_type for e in evs_clear}, {"FLOOD_RISK_CLEARED", "HEAT_STRESS_CLEARED"})
         self.assertEqual(len(self.det.active_alarms), 0)
 
-    def test_over_current_and_node1_relay_and_offline(self) -> None:
+    def test_dht_error_node1_offline_and_relay_sync(self) -> None:
         self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=1.0)
-        high_curr = {**self.base_n1, "current": 1.15, "relay_on": True}
-        off_hub = {**self.base_hub, "node1_online": False, "dht_ok": False}
-        evs = self.det.evaluate(off_hub, high_curr, now_monotonic=2.0)
-        types = {(e.device, e.event_type) for e in evs}
-        self.assertEqual(types, {
+        fault_hub = {**self.base_hub, "node1_online": False, "dht_ok": False}
+        fault_n1 = {**self.base_n1, "online": False, "relay_on": True}
+        evs = self.det.evaluate(fault_hub, fault_n1, now_monotonic=2.0)
+        self.assertEqual({(e.device, e.event_type) for e in evs}, {
             ("sg-hub", "DHT_ERROR"),
             ("sg-hub", "NODE1_OFFLINE"),
-            ("sg-field-node", "OVER_CURRENT"),
             ("sg-field-node", "NODE1_RELAY_CHANGED"),
         })
 
-        # 0.9 A stays active; <0.8 A clears
-        still_high = {**high_curr, "current": 0.9}
-        self.assertEqual(self.det.evaluate(off_hub, still_high, now_monotonic=3.0), [])
-        ok_n1 = {**high_curr, "current": 0.7}
-        evs_ok = self.det.evaluate(self.base_hub, ok_n1, now_monotonic=4.0)
-        self.assertEqual({e.event_type for e in evs_ok}, {
-            "DHT_ERROR_CLEARED",
-            "NODE1_OFFLINE_CLEARED",
-            "OVER_CURRENT_CLEARED",
-        })
+        evs_ok = self.det.evaluate(self.base_hub, {**self.base_n1, "relay_on": True}, now_monotonic=3.0)
+        self.assertEqual({e.event_type for e in evs_ok}, {"DHT_ERROR_CLEARED", "NODE1_OFFLINE_CLEARED"})
 
     def test_irrigation_start_stop_mode_and_state_transitions(self) -> None:
         self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=10.0)
@@ -134,9 +121,9 @@ class TestEventStoreAndSimulator(unittest.TestCase):
                     store.record_event(ev, ts=f"2026-12-08T10:00:{idx:02d}+00:00")
                 store.record_sample(hub, n1, ts=f"2026-12-08T10:00:{idx:02d}+00:00")
 
-            # History must be pruned to max_history=5
             hist = store.list_history(limit=20)
             self.assertEqual(len(hist), 5)
+            self.assertIn("rain_pct", hist[0])
 
             stats = store.stats()
             self.assertGreater(stats["total"], 0)
@@ -155,7 +142,7 @@ class TestEventStoreAndSimulator(unittest.TestCase):
 
     def test_demo_simulator_manual_control(self) -> None:
         sim = DemoSimulator()
-        sim.apply_control(pump=True, node1_relay=True)
+        sim.apply_control(pump=True)
         hub, n1 = sim.step()
         self.assertTrue(hub["relay_on"])
         self.assertEqual(hub["mode"], "MANUAL")

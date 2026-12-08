@@ -45,9 +45,7 @@
       --shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
     }
 
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
+    *, *::before, *::after { box-sizing: border-box; }
 
     html, body {
       margin: 0;
@@ -67,7 +65,6 @@
       min-height: 100vh;
     }
 
-    /* Sidebar */
     .sidebar {
       background: var(--surface);
       border-right: 1px solid var(--border);
@@ -89,17 +86,9 @@
       margin-bottom: 14px;
     }
 
-    .brand-name {
-      font-weight: 600;
-      font-size: 15px;
-      letter-spacing: -0.01em;
-    }
+    .brand-name { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
 
-    .nav-list {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+    .nav-list { display: flex; flex-direction: column; gap: 4px; }
 
     .nav-btn {
       appearance: none;
@@ -119,16 +108,8 @@
       transition: background-color 140ms ease, color 140ms ease;
     }
 
-    .nav-btn:hover {
-      background: var(--subtle);
-      color: var(--ink);
-    }
-
-    .nav-btn.active {
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-weight: 600;
-    }
+    .nav-btn:hover { background: var(--subtle); color: var(--ink); }
+    .nav-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
     .nav-badge {
       font-family: var(--mono);
@@ -140,10 +121,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .nav-btn.active .nav-badge {
-      background: var(--surface);
-      color: var(--accent);
-    }
+    .nav-btn.active .nav-badge { background: var(--surface); color: var(--accent); }
 
     .sidebar-foot {
       border-top: 1px solid var(--border);
@@ -187,20 +165,11 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      transition: background-color 140ms ease, color 140ms ease;
     }
 
-    .theme-btn:hover {
-      background: var(--subtle);
-      color: var(--ink);
-    }
+    .theme-btn:hover { background: var(--subtle); color: var(--ink); }
 
-    /* Main Workspace */
-    .workspace {
-      padding: 20px 24px 28px;
-      max-width: 1320px;
-      width: 100%;
-    }
+    .workspace { padding: 20px 24px 28px; max-width: 1320px; width: 100%; }
 
     .topbar {
       display: flex;
@@ -211,12 +180,7 @@
       margin-bottom: 16px;
     }
 
-    .page-title {
-      margin: 0;
-      font-size: 20px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-    }
+    .page-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
 
     .sync-pill {
       display: inline-flex;
@@ -232,19 +196,9 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--ok);
-      flex-shrink: 0;
-    }
-
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
     .dot.err { background: var(--crit); }
-    .dot.warn { background: var(--warn); }
-    .dot.info { background: var(--info); }
 
-    /* Active Alarm Bar */
     .alarm-bar {
       display: none;
       margin-bottom: 16px;
@@ -260,28 +214,13 @@
       flex-wrap: wrap;
     }
 
-    .alarm-bar.show {
-      display: flex;
-    }
-
-    .alarm-items {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 18px;
-    }
-
-    .alarm-tag {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--crit);
-      margin-right: 6px;
-    }
+    .alarm-bar.show { display: flex; }
+    .alarm-items { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+    .alarm-tag { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--crit); margin-right: 6px; }
 
     .view { display: none; }
     .view.active { display: block; }
 
-    /* Overview Grid */
     .overview-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 340px;
@@ -289,12 +228,7 @@
       align-items: start;
     }
 
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      min-width: 0;
-    }
+    .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
     .panel {
       background: var(--surface);
@@ -313,20 +247,9 @@
       flex-wrap: wrap;
     }
 
-    .panel-title {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 600;
-    }
+    .panel-title { margin: 0; font-size: 14px; font-weight: 600; }
+    .panel-sub { font-size: 12px; color: var(--ink-3); font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
-    .panel-sub {
-      font-size: 12px;
-      color: var(--ink-3);
-      font-family: var(--mono);
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Hero Garden Status + Control Panel */
     .hero-body {
       padding: 18px;
       display: grid;
@@ -335,38 +258,11 @@
       align-items: center;
     }
 
-    .gauge-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-    }
+    .gauge-wrap { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .gauge-svg { width: 164px; height: 116px; overflow: visible; }
+    .gauge-range { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 2px; font-variant-numeric: tabular-nums; }
 
-    .gauge-svg {
-      width: 164px;
-      height: 116px;
-      overflow: visible;
-    }
-
-    .gauge-caption {
-      font-size: 12px;
-      color: var(--ink-2);
-      margin-top: 2px;
-    }
-
-    .gauge-range {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--ink-3);
-      margin-top: 2px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .metrics-list {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px 20px;
-    }
+    .metrics-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 
     .metric-row {
       padding: 10px 12px;
@@ -378,24 +274,9 @@
       gap: 10px;
     }
 
-    .metric-lbl {
-      font-size: 12px;
-      color: var(--ink-2);
-    }
-
-    .metric-sub {
-      font-size: 11px;
-      color: var(--ink-3);
-      font-family: var(--mono);
-    }
-
-    .metric-val {
-      font-family: var(--mono);
-      font-size: 18px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      text-align: right;
-    }
+    .metric-lbl { font-size: 12px; color: var(--ink-2); }
+    .metric-sub { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+    .metric-val { font-family: var(--mono); font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
 
     .state-pill {
       font-family: var(--mono);
@@ -425,18 +306,8 @@
       gap: 12px;
     }
 
-    .ctrl-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .ctrl-lbl {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--ink-2);
-    }
+    .ctrl-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ctrl-lbl { font-size: 12px; font-weight: 500; color: var(--ink-2); }
 
     .seg {
       display: inline-flex;
@@ -461,41 +332,16 @@
       transition: background-color 140ms ease, color 140ms ease;
     }
 
-    .seg-btn:hover:not(:disabled) {
-      background: var(--subtle);
-      color: var(--ink);
-    }
-
-    .seg-btn:focus-visible,
-    .btn:focus-visible,
-    .input:focus-visible,
-    .select:focus-visible {
+    .seg-btn:hover:not(:disabled) { background: var(--subtle); color: var(--ink); }
+    .seg-btn:focus-visible, .btn:focus-visible, .input:focus-visible, .select:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
     }
+    .seg-btn.active { background: var(--accent); color: #FFFFFF; }
+    .seg-btn.active-off { background: var(--ink); color: var(--surface); }
+    .seg-btn:disabled { opacity: 0.55; cursor: wait; }
 
-    .seg-btn.active {
-      background: var(--accent);
-      color: #FFFFFF;
-    }
-
-    .seg-btn.active-off {
-      background: var(--ink);
-      color: var(--surface);
-    }
-
-    .seg-btn:disabled {
-      opacity: 0.55;
-      cursor: wait;
-    }
-
-    /* Chart Panel */
-    .chart-body {
-      padding: 14px 18px 16px;
-      height: 255px;
-      position: relative;
-    }
-
+    .chart-body { padding: 14px 18px 16px; height: 255px; position: relative; }
     .chart-fallback {
       display: none;
       height: 100%;
@@ -506,12 +352,7 @@
       font-family: var(--mono);
     }
 
-    /* Live Event Feed (Right Rail) */
-    .feed-list {
-      max-height: 556px;
-      overflow-y: auto;
-      padding: 6px 16px 12px;
-    }
+    .feed-list { max-height: 580px; overflow-y: auto; padding: 6px 16px 12px; }
 
     .feed-item {
       display: grid;
@@ -520,57 +361,18 @@
       padding: 10px 0;
       border-bottom: 1px solid var(--border);
     }
+    .feed-item:last-child { border-bottom: 0; }
 
-    .feed-item:last-child {
-      border-bottom: 0;
-    }
-
-    .feed-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      margin-top: 5px;
-      background: var(--info);
-    }
-
+    .feed-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; background: var(--info); }
     .feed-dot.CRITICAL { background: var(--crit); }
-    .feed-dot.MAJOR { background: var(--warn); }
-    .feed-dot.WARNING { background: var(--warn); }
+    .feed-dot.MAJOR, .feed-dot.WARNING { background: var(--warn); }
     .feed-dot.INFO { background: var(--ok); }
 
-    .feed-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 6px;
-    }
-
-    .feed-type {
-      font-family: var(--mono);
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--ink);
-    }
-
-    .feed-time {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--ink-3);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .feed-msg {
-      font-size: 12.5px;
-      color: var(--ink-2);
-      margin-top: 2px;
-    }
-
-    .feed-dev {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--ink-3);
-      margin-top: 2px;
-    }
+    .feed-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+    .feed-type { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--ink); }
+    .feed-time { font-family: var(--mono); font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+    .feed-msg { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+    .feed-dev { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 2px; }
 
     .link-btn {
       appearance: none;
@@ -583,32 +385,12 @@
       cursor: pointer;
       padding: 2px 4px;
     }
-
     .link-btn:hover { text-decoration: underline; }
 
-    /* Event Log View */
-    .kpi-row {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-
-    .kpi-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 12px 14px;
-    }
-
+    .kpi-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; }
     .kpi-k { font-size: 12px; color: var(--ink-2); }
-    .kpi-v {
-      font-family: var(--mono);
-      font-size: 22px;
-      font-weight: 500;
-      margin-top: 2px;
-      font-variant-numeric: tabular-nums;
-    }
+    .kpi-v { font-family: var(--mono); font-size: 22px; font-weight: 500; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
     .toolbar {
       padding: 12px 16px;
@@ -619,13 +401,7 @@
       align-items: center;
       justify-content: space-between;
     }
-
-    .toolbar-left, .toolbar-right {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
+    .toolbar-left, .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
     .input, .select, .btn {
       font-family: var(--sans);
@@ -637,7 +413,6 @@
       padding: 7px 11px;
       text-decoration: none;
     }
-
     .input { min-width: 210px; }
     .btn { font-weight: 500; cursor: pointer; }
     .btn:hover { background: var(--subtle); }
@@ -645,27 +420,12 @@
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
-    th, td {
-      padding: 10px 14px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-      font-size: 13px;
-    }
-    th {
-      background: var(--subtle);
-      color: var(--ink-2);
-      font-weight: 500;
-      font-size: 12px;
-    }
+    th, td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13px; }
+    th { background: var(--subtle); color: var(--ink-2); font-weight: 500; font-size: 12px; }
     tbody tr:last-child td { border-bottom: 0; }
     tbody tr:hover { background: var(--subtle); }
 
-    .mono {
-      font-family: var(--mono);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
+    .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
     .sev-pill {
       display: inline-block;
@@ -677,19 +437,11 @@
       background: var(--subtle);
       color: var(--ink-2);
     }
-
     .sev-pill.CRITICAL { background: rgba(220, 38, 38, 0.12); color: var(--crit); }
-    .sev-pill.MAJOR { background: rgba(217, 119, 6, 0.14); color: var(--warn); }
-    .sev-pill.WARNING { background: rgba(217, 119, 6, 0.12); color: var(--warn); }
+    .sev-pill.MAJOR, .sev-pill.WARNING { background: rgba(217, 119, 6, 0.14); color: var(--warn); }
     .sev-pill.INFO { background: rgba(2, 132, 199, 0.12); color: var(--info); }
 
-    /* Nodes & Power View */
-    .nodes-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-    }
-
+    .nodes-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .diag-list {
       padding: 14px 18px;
       display: grid;
@@ -698,46 +450,15 @@
       column-gap: 16px;
       font-size: 13px;
     }
-
     .diag-k { color: var(--ink-2); }
-    .diag-v {
-      font-family: var(--mono);
-      font-size: 12.5px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
+    .diag-v { font-family: var(--mono); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
 
-    .curr-meter {
-      grid-column: 1 / -1;
-      background: var(--subtle);
-      padding: 10px 12px;
-      border-radius: var(--radius-md);
-    }
+    .rain-meter { grid-column: 1 / -1; background: var(--subtle); padding: 10px 12px; border-radius: var(--radius-md); }
+    .rain-track { position: relative; height: 8px; border-radius: 999px; background: var(--border); margin-top: 6px; overflow: hidden; }
+    .rain-fill { height: 100%; width: 0%; background: var(--info); transition: width 160ms ease; }
+    .rain-fill.flood { background: var(--crit); }
 
-    .curr-track {
-      position: relative;
-      height: 8px;
-      border-radius: 999px;
-      background: var(--border);
-      margin-top: 6px;
-      overflow: hidden;
-    }
-
-    .curr-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--accent);
-      transition: width 160ms ease;
-    }
-
-    .curr-fill.over { background: var(--crit); }
-
-    .empty {
-      padding: 28px 16px;
-      text-align: center;
-      color: var(--ink-3);
-      font-size: 13px;
-    }
+    .empty { padding: 28px 16px; text-align: center; color: var(--ink-3); font-size: 13px; }
 
     @media (max-width: 1080px) {
       .overview-grid { grid-template-columns: 1fr; }
@@ -771,7 +492,6 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Sidebar -->
     <aside class="sidebar">
       <div>
         <div class="brand">
@@ -791,7 +511,7 @@
             <span class="nav-badge" id="navEventBadge">0</span>
           </button>
           <button class="nav-btn" data-view="nodes" onclick="switchView('nodes')">
-            <span>Nodes &amp; Power</span>
+            <span>Nodes &amp; Diagnostics</span>
           </button>
         </nav>
       </div>
@@ -810,7 +530,6 @@
       </div>
     </aside>
 
-    <!-- Main Workspace -->
     <main class="workspace">
       <div class="topbar">
         <h1 class="page-title" id="viewTitle">Garden Overview</h1>
@@ -829,10 +548,9 @@
       <section class="view active" id="view-overview">
         <div class="overview-grid">
           <div class="stack">
-            <!-- Hero Status & Controls -->
             <div class="panel">
               <div class="panel-head">
-                <h2 class="panel-title">Soil &amp; Microclimate (sg-hub)</h2>
+                <h2 class="panel-title">Garden Microclimate &amp; Actuation</h2>
                 <span class="panel-sub" id="heroMeta">ADC -- · RSSI -- dBm</span>
               </div>
 
@@ -851,30 +569,30 @@
                   <div class="metric-row">
                     <div>
                       <div class="metric-lbl">Temperature</div>
-                      <div class="metric-sub" id="dhtStatus">DHT11: --</div>
+                      <div class="metric-sub" id="dhtStatus">DHT22: --</div>
                     </div>
                     <div class="metric-val" id="valTemp">--</div>
                   </div>
                   <div class="metric-row">
                     <div>
-                      <div class="metric-lbl">Humidity</div>
-                      <div class="metric-sub">Ambient RH</div>
+                      <div class="metric-lbl">Air Humidity</div>
+                      <div class="metric-sub">DHT22 RH</div>
                     </div>
                     <div class="metric-val" id="valHum">--</div>
                   </div>
                   <div class="metric-row">
                     <div>
                       <div class="metric-lbl">Illuminance</div>
-                      <div class="metric-sub">BH1750</div>
+                      <div class="metric-sub">BH1750 I2C</div>
                     </div>
                     <div class="metric-val" id="valLux">--</div>
                   </div>
                   <div class="metric-row">
                     <div>
-                      <div class="metric-lbl">Garden State</div>
-                      <div class="metric-sub" id="valTrigger">Trigger: --</div>
+                      <div class="metric-lbl">Rain / Water</div>
+                      <div class="metric-sub" id="valRainSub">Auto-stop &ge; 50%</div>
                     </div>
-                    <span class="state-pill" id="valState">--</span>
+                    <div class="metric-val" id="valRain">--</div>
                   </div>
                 </div>
               </div>
@@ -898,18 +616,20 @@
                   </div>
                 </div>
 
-                <span class="panel-sub" id="nextIrrText">Next: -</span>
+                <div class="ctrl-group">
+                  <span class="state-pill" id="valState">--</span>
+                  <span class="panel-sub" id="nextIrrText">Next: -</span>
+                </div>
               </div>
             </div>
 
-            <!-- Interactive Chart.js Panel -->
             <div class="panel">
               <div class="panel-head">
                 <h2 class="panel-title">Telemetry History</h2>
                 <div class="seg">
                   <button class="seg-btn active" id="tabSoil" onclick="setChartMode('soil')">Soil %</button>
                   <button class="seg-btn" id="tabTemp" onclick="setChartMode('temp')">Temp °C</button>
-                  <button class="seg-btn" id="tabBoth" onclick="setChartMode('both')">Both</button>
+                  <button class="seg-btn" id="tabRain" onclick="setChartMode('rain')">Rain %</button>
                 </div>
               </div>
               <div class="chart-body">
@@ -919,7 +639,6 @@
             </div>
           </div>
 
-          <!-- Right Column: Live Event Feed (N06) -->
           <div class="panel">
             <div class="panel-head">
               <h2 class="panel-title">Recent Events</h2>
@@ -932,7 +651,7 @@
         </div>
       </section>
 
-      <!-- VIEW 2: FULL EVENT LOG (N06) -->
+      <!-- VIEW 2: FULL EVENT LOG -->
       <section class="view" id="view-events">
         <div class="kpi-row">
           <div class="kpi-card"><div class="kpi-k">Total Events</div><div class="kpi-v" id="statTotal">0</div></div>
@@ -986,30 +705,28 @@
         </div>
       </section>
 
-      <!-- VIEW 3: NODES & POWER -->
+      <!-- VIEW 3: NODES & DIAGNOSTICS -->
       <section class="view" id="view-nodes">
         <div class="nodes-grid">
           <div class="panel">
             <div class="panel-head">
-              <h2 class="panel-title">Node 1 — Field Node (sg-field-node · Tasmota)</h2>
+              <h2 class="panel-title">Node 1 — Field Node (sg-field-node · ESP32-C3)</h2>
               <div class="seg">
                 <button class="seg-btn" id="btnN1On" onclick="sendCtrl({node1_relay: true})">Relay ON</button>
                 <button class="seg-btn" id="btnN1Off" onclick="sendCtrl({node1_relay: false})">Relay OFF</button>
               </div>
             </div>
             <div class="diag-list">
-              <span class="diag-k">Link Status</span><span class="diag-v" id="n1Online">--</span>
-              <span class="diag-k">Bus Voltage (INA219)</span><span class="diag-v" id="n1Volt">--</span>
-              <span class="diag-k">Load Power</span><span class="diag-v" id="n1Pow">--</span>
-              <div class="curr-meter">
+              <span class="diag-k">ESP-NOW Link</span><span class="diag-v" id="n1Online">--</span>
+              <span class="diag-k">Soil Moisture (GPIO0)</span><span class="diag-v" id="n1Soil">--</span>
+              <div class="rain-meter">
                 <div style="display:flex;justify-content:space-between;font-size:12px;">
-                  <span style="color:var(--ink-2);">Load Current (Alarm &gt; 1.0 A)</span>
-                  <span class="mono" id="n1Curr">--</span>
+                  <span style="color:var(--ink-2);">Rain / Water Level (GPIO3 · Flood Alert &ge; 70%)</span>
+                  <span class="mono" id="n1Rain">--</span>
                 </div>
-                <div class="curr-track"><div class="curr-fill" id="n1CurrFill"></div></div>
+                <div class="rain-track"><div class="rain-fill" id="n1RainFill"></div></div>
               </div>
-              <span class="diag-k">Temperature / Humidity</span><span class="diag-v" id="n1Clim">--</span>
-              <span class="diag-k">Wi-Fi RSSI</span><span class="diag-v" id="n1Rssi">--</span>
+              <span class="diag-k">Pump Relay (GPIO4)</span><span class="diag-v" id="n1Relay">--</span>
             </div>
           </div>
 
@@ -1024,7 +741,7 @@
               <span class="diag-k">Free Heap</span><span class="diag-v" id="diagHeap">--</span>
               <span class="diag-k">Wi-Fi RSSI</span><span class="diag-v" id="diagRssi">--</span>
               <span class="diag-k">Soil ADC Raw</span><span class="diag-v" id="diagRaw">--</span>
-              <span class="diag-k">Thresholds (min / max)</span><span class="diag-v" id="diagThr">--</span>
+              <span class="diag-k">Thresholds (min / max / rain)</span><span class="diag-v" id="diagThr">--</span>
               <span class="diag-k">Active Schedule</span><span class="diag-v" id="diagSched">--</span>
             </div>
           </div>
@@ -1032,12 +749,12 @@
 
         <div class="panel" style="margin-top:16px;">
           <div class="panel-head">
-            <h2 class="panel-title">Node 1 Power &amp; Current Trend</h2>
-            <span class="panel-sub">INA219 telemetry</span>
+            <h2 class="panel-title">Illuminance &amp; Rain Exposure History</h2>
+            <span class="panel-sub">BH1750 (lx) &amp; Rain Sensor (%)</span>
           </div>
           <div class="chart-body" style="height:220px;">
-            <canvas id="powerChart"></canvas>
-            <div class="chart-fallback" id="powerFallback">Waiting for Node 1 power samples...</div>
+            <canvas id="envChart"></canvas>
+            <div class="chart-fallback" id="envFallback">Waiting for field node samples...</div>
           </div>
         </div>
       </section>
@@ -1046,17 +763,19 @@
 
   <script>
     const THEME_KEY = "sg_theme_v1";
-    let currentView = "overview";
     let chartMode = "soil";
     let cachedEvents = [];
     let mainChart = null;
-    let powerChart = null;
+    let envChart = null;
+    let lastHistData = [];
+    let lastMinSoil = 40;
+    let lastRainStop = 50;
 
     function applyTheme(theme) {
       document.documentElement.setAttribute("data-theme", theme);
       document.getElementById("themeLabel").textContent = theme === "dark" ? "Dark" : "Light";
       localStorage.setItem(THEME_KEY, theme);
-      if (mainChart || powerChart) refreshCharts();
+      if (mainChart || envChart) refreshCharts();
     }
 
     function toggleTheme() {
@@ -1065,18 +784,17 @@
     }
 
     function switchView(name) {
-      currentView = name;
-      const titles = { overview: "Garden Overview", events: "Recorded Event Log", nodes: "Nodes & Power" };
+      const titles = { overview: "Garden Overview", events: "Recorded Event Log", nodes: "Nodes & Diagnostics" };
       document.getElementById("viewTitle").textContent = titles[name] || "Smart Garden";
       document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === `view-${name}`));
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === name));
-      if (name === "nodes" && powerChart) powerChart.resize();
+      if (name === "nodes" && envChart) envChart.resize();
       if (name === "overview" && mainChart) mainChart.resize();
     }
 
     function setChartMode(mode) {
       chartMode = mode;
-      ["Soil", "Temp", "Both"].forEach(k => {
+      ["Soil", "Temp", "Rain"].forEach(k => {
         document.getElementById(`tab${k}`).classList.toggle("active", k.toLowerCase() === mode);
       });
       refreshCharts();
@@ -1093,21 +811,18 @@
     }
 
     function stateClass(state) {
-      if (state === "HEAT_STRESS") return "crit";
+      if (state === "HEAT_STRESS" || state === "FLOOD_RISK") return "crit";
       if (state === "NEED_WATER" || state === "NODE_OFFLINE") return "warn";
       if (state === "NORMAL" || state === "WATERING") return "ok";
       return "";
     }
 
-    let lastHistData = [];
-    let lastMinSoil = 40;
-
     function refreshCharts() {
       const labels = lastHistData.map(s => (s.ts || "").slice(11, 19));
       const soilVals = lastHistData.map(s => s.soil_pct);
       const tempVals = lastHistData.map(s => s.temperature);
-      const powVals = lastHistData.map(s => s.node1_power);
-      const currVals = lastHistData.map(s => s.node1_current);
+      const luxVals = lastHistData.map(s => s.lux);
+      const rainVals = lastHistData.map(s => s.rain_pct);
 
       const fallback = document.getElementById("chartFallback");
       const canvas = document.getElementById("mainChart");
@@ -1123,20 +838,18 @@
         const accent = cssVar("--accent");
         const warn = cssVar("--warn");
         const crit = cssVar("--crit");
+        const info = cssVar("--info");
 
         const datasets = [];
-        const scales = {
-          x: { grid: { display: false }, ticks: { color: tickColor, maxTicksLimit: 7, font: { family: "JetBrains Mono", size: 10 } } }
-        };
+        let yConfig = { position: "left", min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor, font: { family: "JetBrains Mono", size: 10 } } };
 
-        if (chartMode === "soil" || chartMode === "both") {
+        if (chartMode === "soil") {
           datasets.push({
             label: "Soil %",
             data: soilVals,
-            yAxisID: "ySoil",
             borderColor: accent,
             backgroundColor: "rgba(21, 128, 61, 0.12)",
-            fill: chartMode === "soil",
+            fill: true,
             tension: 0.3,
             borderWidth: 2,
             pointRadius: 1.5,
@@ -1144,29 +857,18 @@
           datasets.push({
             label: `min_soil (${lastMinSoil}%)`,
             data: labels.map(() => lastMinSoil),
-            yAxisID: "ySoil",
             borderColor: warn,
             borderDash: [5, 5],
             borderWidth: 1.3,
             pointRadius: 0,
           });
-          scales.ySoil = {
-            position: "left",
-            min: 0,
-            max: 100,
-            grid: { color: gridColor },
-            ticks: { color: tickColor, font: { family: "JetBrains Mono", size: 10 } },
-          };
-        }
-
-        if (chartMode === "temp" || chartMode === "both") {
+        } else if (chartMode === "temp") {
           datasets.push({
             label: "Temp °C",
             data: tempVals,
-            yAxisID: "yTemp",
             borderColor: crit,
             backgroundColor: "rgba(220, 38, 38, 0.10)",
-            fill: chartMode === "temp",
+            fill: true,
             tension: 0.3,
             borderWidth: 2,
             pointRadius: 1.5,
@@ -1174,19 +876,31 @@
           datasets.push({
             label: "Heat limit (38°C)",
             data: labels.map(() => 38),
-            yAxisID: "yTemp",
             borderColor: crit,
             borderDash: [4, 4],
             borderWidth: 1.2,
             pointRadius: 0,
           });
-          scales.yTemp = {
-            position: chartMode === "both" ? "right" : "left",
-            suggestedMin: 20,
-            suggestedMax: 44,
-            grid: { display: chartMode === "temp", color: gridColor },
-            ticks: { color: tickColor, font: { family: "JetBrains Mono", size: 10 } },
-          };
+          yConfig = { position: "left", suggestedMin: 20, suggestedMax: 44, grid: { color: gridColor }, ticks: { color: tickColor, font: { family: "JetBrains Mono", size: 10 } } };
+        } else {
+          datasets.push({
+            label: "Rain / Water %",
+            data: rainVals,
+            borderColor: info,
+            backgroundColor: "rgba(2, 132, 199, 0.12)",
+            fill: true,
+            tension: 0.3,
+            borderWidth: 2,
+            pointRadius: 1.5,
+          });
+          datasets.push({
+            label: "Flood threshold (70%)",
+            data: labels.map(() => 70),
+            borderColor: crit,
+            borderDash: [4, 4],
+            borderWidth: 1.2,
+            pointRadius: 0,
+          });
         }
 
         if (mainChart) mainChart.destroy();
@@ -1199,29 +913,31 @@
             animation: false,
             interaction: { mode: "index", intersect: false },
             plugins: { legend: { labels: { color: cssVar("--ink-2"), boxWidth: 12, font: { size: 11 } } } },
-            scales,
+            scales: {
+              x: { grid: { display: false }, ticks: { color: tickColor, maxTicksLimit: 7, font: { family: "JetBrains Mono", size: 10 } } },
+              y: yConfig,
+            },
           },
         });
       }
 
-      // Node 1 Power Chart
-      const pCanvas = document.getElementById("powerChart");
-      const pFallback = document.getElementById("powerFallback");
-      const hasPower = currVals.some(v => v !== null && v !== undefined);
-      if (typeof Chart === "undefined" || !hasPower || lastHistData.length < 2) {
-        pCanvas.style.display = "none";
-        pFallback.style.display = "flex";
+      // Hub Illuminance (lx) & Field Rain (%) chart
+      const eCanvas = document.getElementById("envChart");
+      const eFallback = document.getElementById("envFallback");
+      if (typeof Chart === "undefined" || lastHistData.length < 2) {
+        eCanvas.style.display = "none";
+        eFallback.style.display = "flex";
       } else {
-        pCanvas.style.display = "block";
-        pFallback.style.display = "none";
-        if (powerChart) powerChart.destroy();
-        powerChart = new Chart(pCanvas.getContext("2d"), {
+        eCanvas.style.display = "block";
+        eFallback.style.display = "none";
+        if (envChart) envChart.destroy();
+        envChart = new Chart(eCanvas.getContext("2d"), {
           type: "line",
           data: {
             labels,
             datasets: [
-              { label: "Power (W)", data: powVals, yAxisID: "yP", borderColor: cssVar("--info"), tension: 0.3, borderWidth: 2, pointRadius: 1.5 },
-              { label: "Current (A)", data: currVals, yAxisID: "yC", borderColor: cssVar("--warn"), tension: 0.3, borderWidth: 2, pointRadius: 1.5 },
+              { label: "Illuminance (lx)", data: luxVals, yAxisID: "yLux", borderColor: cssVar("--warn"), tension: 0.3, borderWidth: 2, pointRadius: 1.5 },
+              { label: "Rain / Water (%)", data: rainVals, yAxisID: "yRain", borderColor: cssVar("--info"), tension: 0.3, borderWidth: 2, pointRadius: 1.5 },
             ],
           },
           options: {
@@ -1232,8 +948,8 @@
             plugins: { legend: { labels: { color: cssVar("--ink-2"), boxWidth: 12, font: { size: 11 } } } },
             scales: {
               x: { grid: { display: false }, ticks: { color: cssVar("--ink-3"), maxTicksLimit: 7, font: { family: "JetBrains Mono", size: 10 } } },
-              yP: { position: "left", beginAtZero: true, grid: { color: cssVar("--border") }, ticks: { color: cssVar("--ink-3"), font: { family: "JetBrains Mono", size: 10 } } },
-              yC: { position: "right", beginAtZero: true, grid: { display: false }, ticks: { color: cssVar("--ink-3"), font: { family: "JetBrains Mono", size: 10 } } },
+              yLux: { position: "left", beginAtZero: true, grid: { color: cssVar("--border") }, ticks: { color: cssVar("--ink-3"), font: { family: "JetBrains Mono", size: 10 } } },
+              yRain: { position: "right", min: 0, max: 100, grid: { display: false }, ticks: { color: cssVar("--ink-3"), font: { family: "JetBrains Mono", size: 10 } } },
             },
           },
         });
@@ -1243,9 +959,7 @@
     function renderEventTable() {
       const q = document.getElementById("searchBox").value.trim().toLowerCase();
       const filtered = q
-        ? cachedEvents.filter(r =>
-            (r.event_type + " " + r.message + " " + r.device).toLowerCase().includes(q)
-          )
+        ? cachedEvents.filter(r => (r.event_type + " " + r.message + " " + r.device).toLowerCase().includes(q))
         : cachedEvents;
 
       document.getElementById("eventsBody").innerHTML = filtered.length
@@ -1314,14 +1028,12 @@
           ? `Error: ${meta.error}`
           : `${(meta.source || "--").toUpperCase()} · ${(meta.updated_at || "--").slice(11, 19)} UTC`;
 
-        // Sidebar status
         document.getElementById("sbSource").textContent = (meta.source || "--").toUpperCase();
         document.getElementById("sbMqtt").textContent = hub.mqtt ? "ONLINE" : "OFFLINE";
         const n1Online = hub.node1_online ?? node1.online;
         document.getElementById("sbNode1").textContent = n1Online === undefined ? "--" : (n1Online ? "ONLINE" : "OFFLINE");
         document.getElementById("sbFw").textContent = hub.fw_version || "--";
 
-        // Active alarms bar
         const alarmBar = document.getElementById("alarmBar");
         if (active_alarms.length > 0) {
           alarmBar.className = "alarm-bar show";
@@ -1332,11 +1044,13 @@
           alarmBar.className = "alarm-bar";
         }
 
-        // Gauge + Hub metrics
         const soil = hub.soil_pct;
         const minSoil = hub.min_soil ?? 40;
         const maxSoil = hub.max_soil ?? 80;
+        const rainStop = hub.rain_stop ?? 50;
         lastMinSoil = minSoil;
+        lastRainStop = rainStop;
+
         const arcLen = 213.6;
         const pct = soil != null ? Math.min(100, Math.max(0, Number(soil))) : 0;
         const arc = document.getElementById("gaugeArc");
@@ -1347,10 +1061,11 @@
 
         document.getElementById("heroMeta").textContent = `ADC ${hub.soil_raw ?? "--"} · RSSI ${hub.rssi ?? "--"} dBm`;
         document.getElementById("valTemp").textContent = hub.temperature != null ? `${Number(hub.temperature).toFixed(1)} °C` : "--";
-        document.getElementById("dhtStatus").textContent = `DHT11: ${hub.dht_ok === false ? "ERROR" : "OK"}`;
+        document.getElementById("dhtStatus").textContent = `DHT22: ${hub.dht_ok === false ? "ERROR" : "OK"}`;
         document.getElementById("valHum").textContent = hub.humidity != null ? `${hub.humidity}%` : "--";
         document.getElementById("valLux").textContent = hub.lux != null ? `${hub.lux} lx` : "--";
-        document.getElementById("valTrigger").textContent = `Trigger: ${hub.pump_trigger || "NONE"}`;
+        document.getElementById("valRain").textContent = hub.rain_pct != null ? `${hub.rain_pct}%` : "--";
+        document.getElementById("valRainSub").textContent = `Auto-stop >= ${rainStop}%`;
 
         const st = document.getElementById("valState");
         st.textContent = hub.garden_state || "--";
@@ -1363,16 +1078,14 @@
           document.getElementById(`m${m}`).className = `seg-btn ${hub.mode === m ? "active" : ""}`;
         });
 
-        // Nodes & Power view
+        // Nodes & Diagnostics view
         document.getElementById("n1Online").textContent = n1Online === undefined ? "--" : (n1Online ? "ONLINE" : "OFFLINE");
-        document.getElementById("n1Volt").textContent = node1.voltage != null ? `${Number(node1.voltage).toFixed(2)} V` : "--";
-        document.getElementById("n1Pow").textContent = node1.power != null ? `${Number(node1.power).toFixed(2)} W` : "--";
-        document.getElementById("n1Curr").textContent = node1.current != null ? `${Number(node1.current).toFixed(3)} A` : "--";
-        const cFill = document.getElementById("n1CurrFill");
-        cFill.style.width = `${node1.current != null ? Math.min(100, (Number(node1.current) / 1.5) * 100) : 0}%`;
-        cFill.className = `curr-fill ${node1.current != null && Number(node1.current) > 1.0 ? "over" : ""}`;
-        document.getElementById("n1Clim").textContent = node1.temperature != null ? `${Number(node1.temperature).toFixed(1)} °C / ${node1.humidity ?? "--"}%` : "--";
-        document.getElementById("n1Rssi").textContent = node1.rssi != null ? `${node1.rssi} dBm` : "--";
+        document.getElementById("n1Soil").textContent = node1.soil_pct != null ? `${node1.soil_pct}% (ADC ${node1.soil_raw ?? "--"})` : "--";
+        document.getElementById("n1Rain").textContent = node1.rain_pct != null ? `${node1.rain_pct}%` : "--";
+        const rFill = document.getElementById("n1RainFill");
+        rFill.style.width = `${node1.rain_pct != null ? Math.min(100, Math.max(0, Number(node1.rain_pct))) : 0}%`;
+        rFill.className = `rain-fill ${node1.rain_pct != null && Number(node1.rain_pct) >= 70 ? "flood" : ""}`;
+        document.getElementById("n1Relay").textContent = node1.relay_on !== undefined ? (node1.relay_on ? "ON" : "OFF") : "--";
         document.getElementById("btnN1On").className = `seg-btn ${node1.relay_on ? "active" : ""}`;
         document.getElementById("btnN1Off").className = `seg-btn ${node1.relay_on === false ? "active-off" : ""}`;
 
@@ -1382,7 +1095,7 @@
         document.getElementById("diagHeap").textContent = hub.free_heap != null ? `${Math.round(hub.free_heap / 1024)} KB` : "--";
         document.getElementById("diagRssi").textContent = hub.rssi != null ? `${hub.rssi} dBm` : "--";
         document.getElementById("diagRaw").textContent = hub.soil_raw ?? "--";
-        document.getElementById("diagThr").textContent = `${minSoil}% / ${maxSoil}%`;
+        document.getElementById("diagThr").textContent = `${minSoil}% / ${maxSoil}% / ${rainStop}%`;
         document.getElementById("diagSched").textContent = hub.schedule || hub.next_irrigation || "-";
 
         refreshCharts();

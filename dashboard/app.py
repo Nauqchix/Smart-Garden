@@ -25,8 +25,6 @@ STATIC_INDEX = BASE_DIR / "static" / "index.html"
 
 DATA_SOURCE = os.getenv("DATA_SOURCE", "esp32").strip().lower()
 ESP32_HUB_URL = os.getenv("ESP32_HUB_URL", "http://192.168.1.100").rstrip("/")
-TASMOTA_HOST = os.getenv("TASMOTA_HOST", "").strip()
-TASMOTA_PASSWORD = os.getenv("TASMOTA_PASSWORD", "").strip()
 
 COREIOT_BASE_URL = os.getenv("COREIOT_BASE_URL", "https://app.coreiot.io").rstrip("/")
 COREIOT_USERNAME = os.getenv("COREIOT_USERNAME", "")
@@ -43,6 +41,7 @@ HUB_TELEMETRY_KEYS = ",".join(
         "humidity",
         "dht_ok",
         "lux",
+        "rain_pct",
         "relay_on",
         "mode",
         "pump_trigger",
@@ -59,7 +58,7 @@ HUB_TELEMETRY_KEYS = ",".join(
         "irr_duration_s",
     ]
 )
-FIELD_TELEMETRY_KEYS = "temperature,humidity,voltage,current,power,relay_on,rssi"
+FIELD_TELEMETRY_KEYS = "soil_pct,soil_raw,rain_pct,relay_on"
 
 
 def _to_bool(val: Any) -> bool:
@@ -154,33 +153,6 @@ _live_state: dict[str, Any] = {
 _stop_event = threading.Event()
 
 
-def _tasmota_cmd(cmnd: str) -> dict[str, Any]:
-    auth = f"&user=admin&password={TASMOTA_PASSWORD}" if TASMOTA_PASSWORD else ""
-    resp = requests.get(f"http://{TASMOTA_HOST}/cm?cmnd={cmnd}{auth}", timeout=3)
-    resp.raise_for_status()
-    return resp.json()
-
-
-def _poll_tasmota_lan() -> dict[str, Any]:
-    if not TASMOTA_HOST:
-        return {}
-    sns = _tasmota_cmd("Status%2010").get("StatusSNS", {})
-    sts = _tasmota_cmd("Status%2011").get("StatusSTS", {})
-    dht = sns.get("DHT11", {})
-    ina = sns.get("INA219", {})
-    power_str = sts.get("POWER1") or sts.get("POWER") or "OFF"
-    return {
-        "online": True,
-        "temperature": _to_float(dht.get("Temperature")) if "Temperature" in dht else None,
-        "humidity": _to_int(dht.get("Humidity")) if "Humidity" in dht else None,
-        "voltage": _to_float(ina.get("Voltage")) if "Voltage" in ina else None,
-        "current": _to_float(ina.get("Current")) if "Current" in ina else None,
-        "power": _to_float(ina.get("Power")) if "Power" in ina else None,
-        "relay_on": str(power_str).upper() == "ON",
-        "rssi": _to_int(sts.get("Wifi", {}).get("Signal"), 0),
-    }
-
-
 def fetch_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
     if DATA_SOURCE == "demo":
         return demo_sim.step()
@@ -197,6 +169,7 @@ def fetch_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
         hub: dict[str, Any] = {
             "soil_pct": _to_int(val("soil_pct", 0)),
             "soil_raw": _to_int(val("soil_raw", 0)),
+            "rain_pct": _to_int(val("rain_pct", 0)),
             "dht_ok": _to_bool(val("dht_ok", True)),
             "relay_on": _to_bool(val("relay_on", False)),
             "mode": str(val("mode", "AUTO")),
@@ -209,6 +182,7 @@ def fetch_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
             "free_heap": _to_int(val("free_heap", 0)),
             "min_soil": _to_int(attrs.get("min_soil", 40), 40),
             "max_soil": _to_int(attrs.get("max_soil", 80), 80),
+            "rain_stop": _to_int(attrs.get("rain_stop", 50), 50),
             "schedule": str(attrs.get("schedule", "")),
             "mqtt": True,
         }
@@ -228,35 +202,33 @@ def fetch_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
             if "irr_duration_s" in ts_map:
                 hub["irr_duration_s"] = _to_int(val("irr_duration_s"))
 
-        node1: dict[str, Any] = {}
+        node1: dict[str, Any] = {
+            "online": hub.get("node1_online", False),
+            "soil_pct": hub["soil_pct"],
+            "soil_raw": hub["soil_raw"],
+            "rain_pct": hub["rain_pct"],
+            "relay_on": hub["relay_on"],
+        }
         if COREIOT_FIELD_DEVICE_ID:
             n1_map = coreiot_client.fetch_timeseries(COREIOT_FIELD_DEVICE_ID, FIELD_TELEMETRY_KEYS)
-
-            def n1v(key: str, default: Any = None) -> Any:
-                return n1_map[key][0] if key in n1_map else default
-
-            node1 = {
-                "online": hub.get("node1_online", True),
-                "temperature": _to_float(n1v("temperature")) if "temperature" in n1_map else None,
-                "humidity": _to_int(n1v("humidity")) if "humidity" in n1_map else None,
-                "voltage": _to_float(n1v("voltage")) if "voltage" in n1_map else None,
-                "current": _to_float(n1v("current")) if "current" in n1_map else None,
-                "power": _to_float(n1v("power")) if "power" in n1_map else None,
-                "relay_on": _to_bool(n1v("relay_on", False)),
-                "rssi": _to_int(n1v("rssi", 0)),
-            }
+            if n1_map:
+                node1["soil_pct"] = _to_int(n1_map.get("soil_pct", (hub["soil_pct"],))[0])
+                node1["soil_raw"] = _to_int(n1_map.get("soil_raw", (hub["soil_raw"],))[0])
+                node1["rain_pct"] = _to_int(n1_map.get("rain_pct", (hub["rain_pct"],))[0])
+                node1["relay_on"] = _to_bool(n1_map.get("relay_on", (hub["relay_on"],))[0])
         return hub, node1
 
-    # Default: direct LAN polling against ESP32-S3 local WebServer (+ optional Tasmota HTTP)
+    # Direct LAN polling against ESP32-S3 local WebServer
     resp = requests.get(f"{ESP32_HUB_URL}/api/status", timeout=5)
     resp.raise_for_status()
     hub = resp.json()
-    node1 = {}
-    if TASMOTA_HOST:
-        try:
-            node1 = _poll_tasmota_lan()
-        except Exception:
-            node1 = {"online": False}
+    node1 = {
+        "online": bool(hub.get("node1_online", False)),
+        "soil_pct": hub.get("soil_pct", 0),
+        "soil_raw": hub.get("soil_raw", 0),
+        "rain_pct": hub.get("rain_pct", 0),
+        "relay_on": bool(hub.get("relay_on", False)),
+    }
     return hub, node1
 
 
@@ -360,32 +332,25 @@ def send_control(body: ControlRequest) -> JSONResponse:
     if mode_val is not None and mode_val not in {"MANUAL", "AUTO", "SCHEDULE", "AI"}:
         raise HTTPException(status_code=400, detail="mode must be MANUAL, AUTO, SCHEDULE, or AI")
 
+    target_pump = body.pump if body.pump is not None else body.node1_relay
     try:
         if DATA_SOURCE == "demo":
-            demo_sim.apply_control(pump=body.pump, mode=mode_val, node1_relay=body.node1_relay)
+            demo_sim.apply_control(pump=target_pump, mode=mode_val)
             process_cycle()
         elif DATA_SOURCE == "coreiot":
             if mode_val is not None:
                 coreiot_client.send_rpc(COREIOT_HUB_DEVICE_ID, "setMode", mode_val)
-            if body.pump is not None:
-                coreiot_client.send_rpc(COREIOT_HUB_DEVICE_ID, "setPump", body.pump)
-            if body.node1_relay is not None:
-                if not COREIOT_FIELD_DEVICE_ID:
-                    raise RuntimeError("Missing COREIOT_FIELD_DEVICE_ID for Node 1 RPC")
-                coreiot_client.send_rpc(COREIOT_FIELD_DEVICE_ID, "setRelay", body.node1_relay)
+            if target_pump is not None:
+                coreiot_client.send_rpc(COREIOT_HUB_DEVICE_ID, "setPump", target_pump)
         else:
             if mode_val is not None:
                 requests.post(f"{ESP32_HUB_URL}/api/mode", params={"m": mode_val}, timeout=5).raise_for_status()
-            if body.pump is not None:
+            if target_pump is not None:
                 requests.post(
                     f"{ESP32_HUB_URL}/api/pump",
-                    params={"on": "1" if body.pump else "0"},
+                    params={"on": "1" if target_pump else "0"},
                     timeout=5,
                 ).raise_for_status()
-            if body.node1_relay is not None:
-                if not TASMOTA_HOST:
-                    raise RuntimeError("Missing TASMOTA_HOST in .env for direct Node 1 control")
-                _tasmota_cmd("Power1%20On" if body.node1_relay else "Power1%20Off")
             process_cycle()
         return JSONResponse({"ok": True})
     except HTTPException:

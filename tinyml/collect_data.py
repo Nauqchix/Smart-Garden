@@ -1,10 +1,11 @@
 """Collect labeled Smart Garden telemetry into CSV for TinyML training (T05).
 
-Matches ``sg-hub`` schema in ``coreiot/DEVICE_CONTRACT.md``:
+Matches the 5 real-hardware features:
 - ``temperature`` (float, C)
 - ``humidity`` (float, %)
 - ``soil_pct`` (int, %)
-- ``lux`` (float, lx)
+- ``lux`` (float, lx from BH1750)
+- ``rain_pct`` (int, %)
 - ``min_soil`` (int, %)
 - ``should_water`` (int, 0 or 1)
 """
@@ -26,6 +27,7 @@ CSV_COLUMNS = [
     "humidity",
     "soil_pct",
     "lux",
+    "rain_pct",
     "min_soil",
     "should_water",
 ]
@@ -46,6 +48,7 @@ def extract_esp32_sample(payload: dict[str, Any], label: int) -> dict[str, Any] 
         return None
 
     lux_val = payload.get("lux")
+    rain_pct = payload.get("rain_pct", 0)
     min_soil = payload.get("min_soil", 40)
     return {
         "timestamp_utc": utc_now_iso(),
@@ -53,6 +56,7 @@ def extract_esp32_sample(payload: dict[str, Any], label: int) -> dict[str, Any] 
         "humidity": round(float(hum), 2),
         "soil_pct": int(round(float(soil))),
         "lux": round(float(lux_val), 1) if lux_val is not None else 0.0,
+        "rain_pct": int(round(float(rain_pct))) if rain_pct is not None else 0,
         "min_soil": int(round(float(min_soil))),
         "should_water": int(label),
     }
@@ -82,30 +86,40 @@ def generate_synthetic_rows(count: int = 300, seed: int = 42) -> list[dict[str, 
         min_soil = rng.choice([35, 40, 45])
         if want_water == 1:
             if idx % 3 == 0:
-                # Dry soil under moderate/low light
                 soil_pct = rng.randint(max(5, min_soil - 22), min_soil - 3)
                 temp = rng.uniform(24.0, 35.0)
                 hum = rng.uniform(42.0, 75.0)
                 lux = rng.uniform(500.0, 24000.0)
+                rain_pct = rng.randint(0, 15)
             else:
-                # Slightly above min_soil, hot & dry air -> water early
                 soil_pct = rng.randint(min_soil - 2, min_soil + 4)
                 temp = rng.uniform(32.5, 38.5)
                 hum = rng.uniform(32.0, 50.0)
                 lux = rng.uniform(1500.0, 26000.0)
+                rain_pct = rng.randint(0, 10)
         else:
-            if idx % 3 == 0:
+            mod = idx % 3
+            if mod == 0:
+                # Rain or wet surface: do NOT water
+                soil_pct = rng.randint(max(15, min_soil - 12), min_soil + 25)
+                temp = rng.uniform(23.0, 31.0)
+                hum = rng.uniform(70.0, 95.0)
+                lux = rng.uniform(300.0, 12000.0)
+                rain_pct = rng.randint(50, 95)
+            elif mod == 1:
                 # Strong midday sun (>30000 lx): skip watering to avoid evaporation
-                soil_pct = rng.randint(max(15, min_soil - 10), min_soil + 15)
-                temp = rng.uniform(31.0, 40.0)
-                hum = rng.uniform(35.0, 65.0)
+                soil_pct = rng.randint(max(15, min_soil - 8), min_soil + 15)
+                temp = rng.uniform(32.0, 40.0)
+                hum = rng.uniform(35.0, 62.0)
                 lux = rng.uniform(31000.0, 55000.0)
+                rain_pct = rng.randint(0, 10)
             else:
                 # Adequately moist soil
                 soil_pct = rng.randint(min_soil + 6, 88)
                 temp = rng.uniform(22.0, 34.0)
                 hum = rng.uniform(52.0, 85.0)
-                lux = rng.uniform(200.0, 25000.0)
+                lux = rng.uniform(400.0, 25000.0)
+                rain_pct = rng.randint(0, 20)
 
         rows.append(
             {
@@ -114,6 +128,7 @@ def generate_synthetic_rows(count: int = 300, seed: int = 42) -> list[dict[str, 
                 "humidity": round(hum, 2),
                 "soil_pct": int(soil_pct),
                 "lux": round(lux, 1),
+                "rain_pct": int(rain_pct),
                 "min_soil": int(min_soil),
                 "should_water": want_water,
             }
@@ -134,13 +149,14 @@ def collect_from_esp32(url: str, label: int, samples: int, interval: float, out_
             resp.raise_for_status()
             row = extract_esp32_sample(resp.json(), label)
             if row is None:
-                print("[SKIP] DHT11 read error or missing sensor fields.")
+                print("[SKIP] DHT22 read error or missing sensor fields.")
             else:
                 append_rows_csv(out_path, [row])
                 recorded += 1
                 print(
                     f"[{recorded}/{samples}] T={row['temperature']}C H={row['humidity']}% "
-                    f"Soil={row['soil_pct']}% Lux={row['lux']} min={row['min_soil']}% -> label={label}"
+                    f"Soil={row['soil_pct']}% Lux={row['lux']}lx Rain={row['rain_pct']}% "
+                    f"min={row['min_soil']}% -> label={label}"
                 )
         except Exception as exc:
             print(f"[WARN] Poll failed: {exc}")
@@ -176,7 +192,7 @@ def collect_from_coreiot(
         try:
             ts_resp = requests.get(
                 f"{base}/api/plugins/telemetry/DEVICE/{device_id}/values/timeseries",
-                params={"keys": "temperature,humidity,dht_ok,soil_pct,lux"},
+                params={"keys": "temperature,humidity,dht_ok,soil_pct,lux,rain_pct"},
                 headers=headers,
                 timeout=10,
             )
@@ -201,6 +217,7 @@ def collect_from_coreiot(
                 "dht_ok": str(raw.get("dht_ok", [{"value": "true"}])[0].get("value")).lower() != "false",
                 "soil_pct": raw.get("soil_pct", [{}])[0].get("value"),
                 "lux": raw.get("lux", [{}])[0].get("value"),
+                "rain_pct": raw.get("rain_pct", [{}])[0].get("value"),
                 "min_soil": min_soil,
             }
             row = extract_esp32_sample(payload, label)
@@ -211,7 +228,7 @@ def collect_from_coreiot(
                 recorded += 1
                 print(
                     f"[{recorded}/{samples}] T={row['temperature']}C H={row['humidity']}% "
-                    f"Soil={row['soil_pct']}% Lux={row['lux']} min={row['min_soil']}% -> label={label}"
+                    f"Soil={row['soil_pct']}% Lux={row['lux']}lx Rain={row['rain_pct']}% -> label={label}"
                 )
         except Exception as exc:
             print(f"[WARN] CoreIOT poll failed: {exc}")
