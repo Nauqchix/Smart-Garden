@@ -1,23 +1,35 @@
 # Custom Event Detection & Recording Dashboard (`N06` Bonus +1.0 pt)
 
-Custom-designed FastAPI + SQLite web dashboard that continuously polls live Smart Garden telemetry (either directly from the ESP32-S3 local Web Server or from CoreIOT REST API), **detects environmental/system events**, **persists event history** into SQLite (`events.db`), and exports event logs to CSV.
+Custom FastAPI + SQLite web dashboard aligned with [`coreiot/DEVICE_CONTRACT.md`](../coreiot/DEVICE_CONTRACT.md) for both **`sg-hub`** (ESP32-S3 DevKitC-1) and **`sg-field-node`** (ESP32-C3 Tasmota).
 
-## Detected & Recorded Events
-- `FLOOD_ALERT` (`CRITICAL`): `rain_pct >= 70`
-- `HEAT_STRESS_ALERT` (`MAJOR`): `temp_c >= 38.0`
-- `SOIL_DRY_ALERT` (`MINOR`): `soil_pct <= 20`
-- `AI_STATE_CHANGED` (`INFO`): TinyML classification changes (e.g., `NORMAL` → `NEED_WATER`)
-- `PUMP_STATE_CHANGED` (`INFO`): Relay turns `ON` or `OFF`
-- `FIELD_NODE_OFFLINE` (`WARNING`): ESP32-C3 Field Node stops reporting (`c3_online == false`)
+## Features
+- **3 Data Sources (`DATA_SOURCE`)**:
+  - `esp32`: Polls the ESP32-S3 local Web Server (`/api/status`) and optionally Node 1 Tasmota (`Status 10` / `Status 11`) over LAN.
+  - `coreiot`: Polls `sg-hub` and `sg-field-node` telemetry + shared attributes via CoreIOT REST API and sends RPC commands (`setPump`, `setMode`, `setRelay`).
+  - `demo`: Built-in cyclic simulator to test UI, alarms, charts, and event logging without hardware.
+- **Stateful Event Detection & Hysteresis** (`event_engine.py`):
+  - `DRY_SOIL` (`CRITICAL`): raises when `soil_pct < min_soil`, clears when `soil_pct >= min_soil`.
+  - `HEAT_STRESS` (`MAJOR`, both `sg-hub` & `sg-field-node`): raises at `temperature > 38.0 °C`, clears at `< 35.0 °C`.
+  - `DHT_ERROR` (`MAJOR`): raises when `dht_ok == false`, clears when `dht_ok == true`.
+  - `NODE1_OFFLINE` (`WARNING`): raises when `node1_online == false`, clears when `node1_online == true`.
+  - `OVER_CURRENT` (`MAJOR`, `sg-field-node`): raises at `current > 1.0 A`, clears at `< 0.8 A`.
+  - Transition events (`INFO`): `IRRIGATION_START`, `IRRIGATION_STOP` (with duration), `MODE_CHANGED`, `GARDEN_STATE_CHANGED`, and `NODE1_RELAY_CHANGED`.
+- **Persistence & Export**: Saves all events and the latest 500 telemetry samples in `events.db` (SQLite) with live SVG trend charts, severity/device filters, and one-click CSV download (`/api/events/export`).
 
-## Setup & Usage
+## Setup & Run
 ```powershell
 cd "D:\School Project\IOT\Assignment\dashboard"
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
-# Edit .env: set DATA_SOURCE=esp32 (and ESP32_HUB_URL) or DATA_SOURCE=coreiot
+# Set DATA_SOURCE=demo (or esp32 / coreiot) in .env
 uvicorn app:app --reload --port 8000
 ```
-Then open `http://localhost:8000` in your browser.
+Open `http://localhost:8000` in your browser.
+
+## Unit Tests
+Run the event detector & SQLite store test suite (uses Python stdlib `unittest`):
+```powershell
+python -m unittest discover -s tests -v
+```
