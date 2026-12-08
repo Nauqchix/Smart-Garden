@@ -1,0 +1,204 @@
+#include "irrigation.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ai_model.h"
+#include "config.h"
+
+namespace {
+constexpr uint32_t AI_COOLDOWN_S = 600;  // let water soak in before AI decides again
+}  // namespace
+
+int Irrigation::priority(Trigger t) {
+    switch (t) {
+        case Trigger::MANUAL: return 100;
+        case Trigger::SCHEDULE: return 75;
+        case Trigger::PROFILE: return 50;
+        case Trigger::AI: return 25;
+        case Trigger::DEVICE: return 10;
+        default: return 0;
+    }
+}
+
+bool Irrigation::allowedInMode(Trigger t) const {
+    switch (t) {
+        case Trigger::PROFILE: return mode_ == Mode::AUTO;
+        case Trigger::SCHEDULE: return mode_ == Mode::SCHEDULE;
+        case Trigger::AI: return mode_ == Mode::AI;
+        default: return true;  // MANUAL / DEVICE keep running across modes
+    }
+}
+
+void Irrigation::setMode(Mode m, uint32_t nowMs) {
+    if (m == mode_) return;
+    mode_ = m;
+    // an automatic run that does not belong to the new mode stops right away
+    if (pumpOn() && !allowedInMode(active_)) stop(nowMs, lastSoil_);
+}
+
+void Irrigation::setThresholds(int minSoil, int maxSoil) {
+    if (minSoil < 0) minSoil = 0;
+    if (maxSoil > 100) maxSoil = 100;
+    if (maxSoil <= minSoil) maxSoil = minSoil + 1;
+    minSoil_ = minSoil;
+    maxSoil_ = maxSoil;
+}
+
+size_t Irrigation::setSchedule(const char *spec) {
+    slotCount_ = 0;
+    if (!spec) return 0;
+    const char *p = spec;
+    while (*p && slotCount_ < MAX_SLOTS) {
+        while (*p == ' ' || *p == ',' || *p == ';') ++p;
+        if (!*p) break;
+        int hh = -1, mm = -1;
+        unsigned long dur = 0;
+        int consumed = 0;
+        if (sscanf(p, "%d:%d/%lu%n", &hh, &mm, &dur, &consumed) == 3 && hh >= 0 && hh < 24 &&
+            mm >= 0 && mm < 60 && dur > 0) {
+            slots_[slotCount_++] = {hh * 60 + mm, (uint32_t)dur, -1};
+            p += consumed;
+        } else {
+            // skip the malformed token
+            while (*p && *p != ',' && *p != ';') ++p;
+        }
+    }
+    return slotCount_;
+}
+
+void Irrigation::pushEvent(const IrrigationEvent &ev) {
+    if (evCount_ == MAX_EVENTS) {  // drop oldest
+        evHead_ = (evHead_ + 1) % MAX_EVENTS;
+        --evCount_;
+    }
+    events_[(evHead_ + evCount_) % MAX_EVENTS] = ev;
+    ++evCount_;
+}
+
+bool Irrigation::popEvent(IrrigationEvent &ev) {
+    if (!evCount_) return false;
+    ev = events_[evHead_];
+    evHead_ = (evHead_ + 1) % MAX_EVENTS;
+    --evCount_;
+    return true;
+}
+
+bool Irrigation::start(Trigger t, uint32_t durationS, int prio, uint32_t nowMs, int soilPct) {
+    if (pumpOn()) {
+        if (activePrio_ >= prio) return false;  // current run wins
+        stop(nowMs, soilPct);                   // preempt lower priority run
+    }
+    active_ = t;
+    activePrio_ = prio;
+    startMs_ = nowMs;
+    plannedS_ = durationS;
+    pushEvent({true, t, 0, soilPct});
+    return true;
+}
+
+void Irrigation::stop(uint32_t nowMs, int soilPct) {
+    if (!pumpOn()) return;
+    const Trigger t = active_;
+    pushEvent({false, t, (nowMs - startMs_) / 1000, soilPct});
+    if (t == Trigger::AI) {  // AI cooldown
+        lockUntilMs_ = nowMs + AI_COOLDOWN_S * 1000UL;
+        lockSet_ = true;
+    }
+    active_ = Trigger::NONE;
+    activePrio_ = 0;
+    plannedS_ = 0;
+}
+
+bool Irrigation::manual(bool on, uint32_t nowMs, int soilPct) {
+    if (on) {
+        if (active_ == Trigger::MANUAL) return true;
+        return start(Trigger::MANUAL, 0, priority(Trigger::MANUAL), nowMs, soilPct) || pumpOn();
+    }
+    // manual OFF always stops whatever is running, then blocks AUTO/AI for a while
+    stop(nowMs, soilPct);
+    lockUntilMs_ = nowMs + MANUAL_OFF_LOCKOUT_S * 1000UL;
+    lockSet_ = true;
+    return true;
+}
+
+void Irrigation::tick(uint32_t nowMs, const SensorData &s, const LocalTime &t) {
+    lastSoil_ = s.soilPct;
+    const float lux = s.luxOk ? s.lux : NAN;
+    const bool locked = lockSet_ && (int32_t)(nowMs - lockUntilMs_) < 0;
+    if (lockSet_ && !locked) lockSet_ = false;
+
+    // 1) stop conditions (checked first, like the gateway's duration stop at loop head)
+    if (pumpOn()) {
+        const uint32_t runS = (nowMs - startMs_) / 1000;
+        if (runS >= MAX_PUMP_RUN_S) {
+            stop(nowMs, s.soilPct);
+        } else if (plannedS_ > 0 && runS >= plannedS_) {
+            stop(nowMs, s.soilPct);
+        } else if ((active_ == Trigger::PROFILE || active_ == Trigger::AI) && s.soilPct >= stopTarget()) {
+            stop(nowMs, s.soilPct);  // AUTO / AI stop at the midpoint
+        } else if (!allowedInMode(active_)) {
+            stop(nowMs, s.soilPct);
+        }
+    }
+
+    // 2) start conditions for the current mode
+    switch (mode_) {
+        case Mode::MANUAL:
+            break;  // only alerts (handled by CoreIOT alarms), no automatic start
+        case Mode::AUTO:
+            if (!pumpOn() && !locked && s.soilPct <= minSoil_) {
+                start(Trigger::PROFILE, 0, priority(Trigger::PROFILE), nowMs, s.soilPct);
+            }
+            break;
+        case Mode::SCHEDULE:
+            if (!t.valid) break;
+            for (size_t i = 0; i < slotCount_; ++i) {
+                Slot &sl = slots_[i];
+                const int sinceS = (t.minuteOfDay - sl.minuteOfDay) * 60 + t.second;
+                if (sinceS < 0 || sinceS >= (int)SCHEDULE_WINDOW_S || sl.firedYday == t.yday) continue;
+                sl.firedYday = t.yday;
+                // dry soil boosts the schedule above a manual run (gateway rule: MANUAL + 1)
+                const int prio = s.soilPct < minSoil_ ? priority(Trigger::MANUAL) + 1 : priority(Trigger::SCHEDULE);
+                start(Trigger::SCHEDULE, sl.durationS, prio, nowMs, s.soilPct);
+            }
+            break;
+        case Mode::AI:
+            if (!pumpOn() && !locked && ai_should_water(s.tempC, s.humidity, s.soilPct, lux, minSoil_)) {
+                start(Trigger::AI, AI_WATER_S, priority(Trigger::AI), nowMs, s.soilPct);
+            }
+            break;
+    }
+}
+
+void Irrigation::nextIrrigationText(char *out, size_t n, const LocalTime &t) const {
+    if (pumpOn()) {
+        snprintf(out, n, "Watering now (%s)", triggerName(active_));
+        return;
+    }
+    switch (mode_) {
+        case Mode::MANUAL:
+            snprintf(out, n, "Manual control");
+            return;
+        case Mode::AUTO:
+            snprintf(out, n, "When soil <= %d%%", minSoil_);
+            return;
+        case Mode::AI:
+            snprintf(out, n, "AI (soil <= %d%%)", minSoil_ + 5);
+            return;
+        case Mode::SCHEDULE:
+            break;
+    }
+    if (!slotCount_) { snprintf(out, n, "No schedule set"); return; }
+    if (!t.valid) { snprintf(out, n, "Clock not synced"); return; }
+    int best = -1, bestDelta = 24 * 60 + 1;
+    for (size_t i = 0; i < slotCount_; ++i) {
+        int d = slots_[i].minuteOfDay - t.minuteOfDay;
+        if (d <= 0) d += 24 * 60;  // already passed today -> tomorrow
+        if (d < bestDelta) { bestDelta = d; best = (int)i; }
+    }
+    const Slot &sl = slots_[best];
+    snprintf(out, n, "%02d:%02d (SCHEDULE, %lu s)", sl.minuteOfDay / 60, sl.minuteOfDay % 60,
+             (unsigned long)sl.durationS);
+}
