@@ -1,0 +1,31 @@
+# PlatformIO & IDE
+.pio/
+.vscode/
+*.bin
+*.elf
+
+# Python / TinyML / Dashboard
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Secrets & Environment
+.env
+*.env.local
+**/secrets.h
+
+# Datasets & Logs
+tinyml/data/*.csv
+!tinyml/data/.gitkeep
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# OS & Temp
+.DS_Store
+Thumbs.db
+desktop.ini

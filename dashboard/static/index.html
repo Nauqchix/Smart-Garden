@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smart Garden — Event Detection Dashboard (N06)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; background: #f6f8fa; color: #1f2328; }
+    h1 { margin-bottom: 4px; }
+    .sub { color: #57606a; margin-bottom: 20px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px; }
+    .label { font-size: 12px; color: #57606a; text-transform: uppercase; }
+    .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; align-items: center; }
+    button, select, a.btn { padding: 8px 14px; border-radius: 6px; border: 1px solid #d0d7de; background: #fff; cursor: pointer; font-size: 14px; text-decoration: none; color: #1f2328; }
+    button.primary { background: #1f883d; color: #fff; border-color: #1f883d; }
+    button.danger { background: #cf222e; color: #fff; border-color: #cf222e; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #eaeef2; text-align: left; font-size: 13px; }
+    th { background: #f3f4f6; }
+    .sev { font-weight: 700; padding: 2px 8px; border-radius: 12px; font-size: 11px; }
+    .CRITICAL { background: #ffebe9; color: #cf222e; }
+    .MAJOR { background: #fff1e5; color: #bc4c00; }
+    .MINOR, .WARNING { background: #fff8c5; color: #9a6700; }
+    .INFO { background: #ddf4ff; color: #0969da; }
+  </style>
+</head>
+<body>
+  <h1>Smart Garden Event Dashboard (N06)</h1>
+  <div class="sub" id="meta">Connecting...</div>
+
+  <div class="grid">
+    <div class="card"><div class="label">Temperature</div><div class="val" id="temp">--</div></div>
+    <div class="card"><div class="label">Air Humidity</div><div class="val" id="hum">--</div></div>
+    <div class="card"><div class="label">Soil Moisture</div><div class="val" id="soil">--</div></div>
+    <div class="card"><div class="label">Light Level</div><div class="val" id="light">--</div></div>
+    <div class="card"><div class="label">Rain / Water</div><div class="val" id="rain">--</div></div>
+    <div class="card"><div class="label">TinyML State</div><div class="val" id="ai">--</div></div>
+    <div class="card"><div class="label">Pump / Mode</div><div class="val" id="pump">--</div></div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" onclick="sendCtrl({relay: true})">Pump ON</button>
+    <button class="danger" onclick="sendCtrl({relay: false})">Pump OFF</button>
+    <button onclick="sendCtrl({auto: true})">Mode: AUTO</button>
+    <button onclick="sendCtrl({auto: false})">Mode: MANUAL</button>
+    <select id="sevFilter" onchange="refreshEvents()">
+      <option value="ALL">All Severities</option>
+      <option value="CRITICAL">CRITICAL</option>
+      <option value="MAJOR">MAJOR</option>
+      <option value="MINOR">MINOR</option>
+      <option value="WARNING">WARNING</option>
+      <option value="INFO">INFO</option>
+    </select>
+    <a class="btn" href="/api/events/export">Export CSV</a>
+  </div>
+
+  <h2>Detected &amp; Recorded Events</h2>
+  <table>
+    <thead>
+      <tr><th>#</th><th>Timestamp (UTC)</th><th>Event Type</th><th>Severity</th><th>Details</th></tr>
+    </thead>
+    <tbody id="eventsBody"></tbody>
+  </table>
+
+  <script>
+    async function refreshLive() {
+      const d = await (await fetch('/api/live')).json();
+      document.getElementById('temp').textContent = d.temp_c !== undefined ? d.temp_c.toFixed(1) + ' °C' : '--';
+      document.getElementById('hum').textContent = d.air_hum_pct !== undefined ? d.air_hum_pct.toFixed(0) + ' %' : '--';
+      document.getElementById('soil').textContent = d.soil_pct !== undefined ? d.soil_pct + ' %' : '--';
+      document.getElementById('light').textContent = d.light_pct !== undefined ? d.light_pct + ' %' : '--';
+      document.getElementById('rain').textContent = d.rain_pct !== undefined ? d.rain_pct + ' %' : '--';
+      document.getElementById('ai').textContent = d.ai_state || '--';
+      document.getElementById('pump').textContent = (d.relay_on ? 'ON' : 'OFF') + ' / ' + (d.auto_mode ? 'AUTO' : 'MAN');
+      document.getElementById('meta').textContent =
+        `Source: ${d.source || '--'} | FW: ${d.fw_version || '--'} | C3: ${d.c3_online ? 'ONLINE' : 'OFFLINE'} | Updated: ${d.updated_at || '--'}` +
+        (d.error ? ` | Error: ${d.error}` : '');
+    }
+
+    async function refreshEvents() {
+      const sev = document.getElementById('sevFilter').value;
+      const rows = await (await fetch(`/api/events?limit=100&severity=${encodeURIComponent(sev)}`)).json();
+      document.getElementById('eventsBody').innerHTML = rows.map(r =>
+        `<tr><td>${r.id}</td><td>${r.ts}</td><td>${r.event_type}</td><td><span class="sev ${r.severity}">${r.severity}</span></td><td>${r.message}</td></tr>`
+      ).join('');
+    }
+
+    async function sendCtrl(payload) {
+      await fetch('/api/control', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      setTimeout(() => { refreshLive(); refreshEvents(); }, 500);
+    }
+
+    refreshLive();
+    refreshEvents();
+    setInterval(() => { refreshLive(); refreshEvents(); }, 3000);
+  </script>
+</body>
+</html>
