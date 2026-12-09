@@ -23,6 +23,11 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# DRY_SOIL clears only at min_soil + margin, so ADC noise around min_soil
+# (e.g. 39/40/41 %) does not raise/clear the alarm on every poll.
+DRY_SOIL_CLEAR_MARGIN = 3
+
+
 def telemetry_age_s(ts_map: dict[str, tuple[Any, Any]], now_ms: float) -> float | None:
     """Seconds since the newest CoreIOT timestamp in ``{key: (value, ts_ms)}``; None if no timestamps."""
     stamps = [ts for _, ts in ts_map.values() if ts is not None]
@@ -349,15 +354,16 @@ class EventDetector:
         soil_pct = hub.get("soil_pct")
         if soil_pct is not None:
             soil_val = int(soil_pct)
+            clear_at = min_soil + DRY_SOIL_CLEAR_MARGIN
             self._update_hysteresis(
                 events,
                 device="sg-hub",
                 alarm_type="DRY_SOIL",
                 severity="CRITICAL",
                 raise_cond=soil_val < min_soil,
-                clear_cond=soil_val >= min_soil,
+                clear_cond=soil_val >= clear_at,
                 raise_msg=f"Soil moisture dropped to {soil_val}% (threshold < {min_soil}%)",
-                clear_msg=f"Soil moisture recovered to {soil_val}% (>= {min_soil}%)",
+                clear_msg=f"Soil moisture recovered to {soil_val}% (>= {clear_at}%)",
                 payload={"soil_pct": soil_val, "min_soil": min_soil},
             )
 

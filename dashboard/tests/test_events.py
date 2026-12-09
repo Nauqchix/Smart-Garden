@@ -44,10 +44,28 @@ class TestEventDetector(unittest.TestCase):
         self.assertEqual(evs[0].severity, "CRITICAL")
         self.assertEqual(len(self.det.active_alarms), 1)
 
-        recovered = {**self.base_hub, "soil_pct": 42, "min_soil": 40}
+        recovered = {**self.base_hub, "soil_pct": 45, "min_soil": 40}
         evs2 = self.det.evaluate(recovered, self.base_n1, now_monotonic=3.0)
         self.assertEqual([e.event_type for e in evs2], ["DRY_SOIL_CLEARED"])
         self.assertEqual(len(self.det.active_alarms), 0)
+
+    def test_dry_soil_ignores_sensor_jitter_around_threshold(self) -> None:
+        readings = [41, 39, 40, 39, 41, 39, 40, 39, 41, 40]
+        events = []
+        for i, soil in enumerate(readings):
+            events += self.det.evaluate({**self.base_hub, "soil_pct": soil}, self.base_n1, now_monotonic=float(i))
+        self.assertEqual([e.event_type for e in events if e.event_type.startswith("DRY_SOIL")], ["DRY_SOIL"])
+        self.assertIn("DRY_SOIL", [a["alarm_type"] for a in self.det.active_alarms])
+
+    def test_dry_soil_clears_only_three_points_above_min_soil(self) -> None:
+        self.det.evaluate({**self.base_hub, "soil_pct": 38}, self.base_n1, now_monotonic=1.0)
+        evs = self.det.evaluate({**self.base_hub, "soil_pct": 42}, self.base_n1, now_monotonic=2.0)
+        self.assertNotIn("DRY_SOIL_CLEARED", [e.event_type for e in evs])
+
+        evs = self.det.evaluate({**self.base_hub, "soil_pct": 43}, self.base_n1, now_monotonic=3.0)
+        cleared = [e for e in evs if e.event_type == "DRY_SOIL_CLEARED"]
+        self.assertEqual(len(cleared), 1)
+        self.assertIn(">= 43%", cleared[0].message)
 
     def test_flood_risk_and_heat_stress_hysteresis(self) -> None:
         self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=1.0)
