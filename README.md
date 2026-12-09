@@ -15,6 +15,7 @@ A multi-device **Smart Garden IoT System** integrating microclimate & soil sensi
 - CoreIOT Telemetry, RPC & Attributes Contract: [coreiot/DEVICE_CONTRACT.md](coreiot/DEVICE_CONTRACT.md)
 - Technical Specification & Roadmap: [docs/SPEC.md](docs/SPEC.md)
 - Hardware Wiring & Bring-up Guide: [docs/WIRING.md](docs/WIRING.md)
+- Hardware Test Procedures: [docs/TESTING.md](docs/TESTING.md)
 - ESP32-S3 Hub Firmware Guide: [firmware/hub_esp32s3/README.md](firmware/hub_esp32s3/README.md)
 - CoreIOT Setup (Dashboard, RuleChain, OTA): [coreiot/README.md](coreiot/README.md)
 - TinyML Data Collection & Training Pipeline: [tinyml/README.md](tinyml/README.md)
