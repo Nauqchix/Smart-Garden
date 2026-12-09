@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from event_engine import DemoSimulator, EventDetector, EventStore  # noqa: E402
+from event_engine import DemoSimulator, EventDetector, EventStore, telemetry_age_s  # noqa: E402
 
 
 class TestEventDetector(unittest.TestCase):
@@ -106,6 +106,44 @@ class TestEventDetector(unittest.TestCase):
         evs2 = self.det.evaluate(stop_hub, self.base_n1, now_monotonic=45.0)
         stop_ev = next(e for e in evs2 if e.event_type == "IRRIGATION_STOP")
         self.assertEqual(stop_ev.payload["duration_s"], 30)
+
+    def test_hub_offline_raised_only_after_grace_period(self) -> None:
+        self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=0.0)
+        self.assertEqual(self.det.report_hub_down("timeout", now_monotonic=5.0), [])
+        self.assertEqual(self.det.report_hub_down("timeout", now_monotonic=15.0), [])
+
+        evs = self.det.report_hub_down("timeout", now_monotonic=20.0)
+        self.assertEqual([(e.device, e.event_type, e.severity, e.status) for e in evs],
+                         [("sg-hub", "HUB_OFFLINE", "CRITICAL", "RAISED")])
+        self.assertIn("timeout", evs[0].message)
+        self.assertIn(("sg-hub", "HUB_OFFLINE"),
+                      {(a["device"], a["alarm_type"]) for a in self.det.active_alarms})
+
+        # still down: no duplicate RAISED event
+        self.assertEqual(self.det.report_hub_down("timeout", now_monotonic=25.0), [])
+
+    def test_hub_offline_cleared_when_data_returns(self) -> None:
+        self.det.report_hub_down("refused", now_monotonic=0.0)
+        self.det.report_hub_down("refused", now_monotonic=15.0)
+        evs = self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=20.0)
+        self.assertIn("HUB_OFFLINE_CLEARED", [e.event_type for e in evs])
+        self.assertEqual(self.det.active_alarms, [])
+
+    def test_hub_offline_grace_restarts_after_successful_poll(self) -> None:
+        self.det.report_hub_down("timeout", now_monotonic=0.0)
+        self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=10.0)
+        # 15 s after the FIRST failure, but only 5 s into the new outage
+        self.assertEqual(self.det.report_hub_down("timeout", now_monotonic=15.0), [])
+
+
+class TestTelemetryAge(unittest.TestCase):
+    def test_age_uses_newest_timestamp(self) -> None:
+        ts_map = {"soil_pct": (55, 1_000_000), "mode": ("AUTO", 1_020_000)}
+        self.assertEqual(telemetry_age_s(ts_map, now_ms=1_050_000), 30.0)
+
+    def test_age_is_none_without_timestamps(self) -> None:
+        self.assertIsNone(telemetry_age_s({}, now_ms=1_050_000))
+        self.assertIsNone(telemetry_age_s({"mode": ("AUTO", None)}, now_ms=1_050_000))
 
 
 class TestEventStoreAndSimulator(unittest.TestCase):

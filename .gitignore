@@ -1,6 +1,7 @@
 # PlatformIO & IDE
 .pio/
 .vscode/
+.claude/
 *.bin
 *.elf
 

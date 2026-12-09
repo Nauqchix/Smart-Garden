@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 import requests
 
-from event_engine import DemoSimulator, EventDetector, EventStore, utc_now_iso
+from event_engine import DemoSimulator, EventDetector, EventStore, telemetry_age_s, utc_now_iso
 
 load_dotenv()
 
@@ -32,6 +32,10 @@ COREIOT_PASSWORD = os.getenv("COREIOT_PASSWORD", "")
 COREIOT_HUB_DEVICE_ID = os.getenv("COREIOT_HUB_DEVICE_ID", "")
 COREIOT_FIELD_DEVICE_ID = os.getenv("COREIOT_FIELD_DEVICE_ID", "")
 POLL_INTERVAL_SEC = max(2, int(os.getenv("POLL_INTERVAL_SEC", "5")))
+# HUB_OFFLINE is raised after the hub has been unreachable this long
+HUB_OFFLINE_AFTER_SEC = float(os.getenv("HUB_OFFLINE_AFTER_SEC", "15"))
+# CoreIOT mode: hub telemetry older than this counts as hub offline (hub publishes every 5 s)
+HUB_STALE_SEC = float(os.getenv("HUB_STALE_SEC", "30"))
 
 HUB_TELEMETRY_KEYS = ",".join(
     [
@@ -140,7 +144,7 @@ class CoreIotClient:
 
 coreiot_client = CoreIotClient()
 store = EventStore(DB_PATH)
-detector = EventDetector()
+detector = EventDetector(hub_offline_after_s=HUB_OFFLINE_AFTER_SEC)
 demo_sim = DemoSimulator()
 
 _state_lock = threading.Lock()
@@ -161,6 +165,9 @@ def fetch_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
         if not COREIOT_HUB_DEVICE_ID:
             raise RuntimeError("Missing COREIOT_HUB_DEVICE_ID in .env")
         ts_map = coreiot_client.fetch_timeseries(COREIOT_HUB_DEVICE_ID, HUB_TELEMETRY_KEYS)
+        age = telemetry_age_s(ts_map, now_ms=time.time() * 1000)
+        if age is not None and age > HUB_STALE_SEC:
+            raise RuntimeError(f"no telemetry from sg-hub for {int(age)}s")
         attrs = coreiot_client.fetch_shared_attributes(COREIOT_HUB_DEVICE_ID)
 
         def val(key: str, default: Any = None) -> Any:
@@ -246,14 +253,33 @@ def process_cycle() -> None:
         _live_state["meta"] = {"source": DATA_SOURCE, "updated_at": stamp, "error": None}
 
 
+def _short_reason(exc: Exception) -> str:
+    """Readable cause for the event log (the full error stays in meta.error)."""
+    if isinstance(exc, requests.Timeout):  # checked first: ConnectTimeout is also a ConnectionError
+        return "timeout"
+    if isinstance(exc, requests.ConnectionError):
+        return "connection failed"
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"HTTP {exc.response.status_code}"
+    return str(exc)
+
+
+def handle_poll_failure(exc: Exception, now_monotonic: float) -> None:
+    stamp = utc_now_iso()
+    for ev in detector.report_hub_down(_short_reason(exc), now_monotonic=now_monotonic):
+        store.record_event(ev, ts=stamp)
+    with _state_lock:
+        _live_state["active_alarms"] = detector.active_alarms
+        _live_state["meta"]["source"] = DATA_SOURCE
+        _live_state["meta"]["error"] = str(exc)
+
+
 def poll_loop() -> None:
     while not _stop_event.is_set():
         try:
             process_cycle()
         except Exception as exc:
-            with _state_lock:
-                _live_state["meta"]["source"] = DATA_SOURCE
-                _live_state["meta"]["error"] = str(exc)
+            handle_poll_failure(exc, now_monotonic=time.monotonic())
         _stop_event.wait(POLL_INTERVAL_SEC)
 
 

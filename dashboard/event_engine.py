@@ -23,6 +23,14 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def telemetry_age_s(ts_map: dict[str, tuple[Any, Any]], now_ms: float) -> float | None:
+    """Seconds since the newest CoreIOT timestamp in ``{key: (value, ts_ms)}``; None if no timestamps."""
+    stamps = [ts for _, ts in ts_map.values() if ts is not None]
+    if not stamps:
+        return None
+    return (now_ms - max(stamps)) / 1000.0
+
+
 @dataclass(frozen=True)
 class DetectedEvent:
     """Structured event emitted by ``EventDetector``."""
@@ -231,12 +239,15 @@ class EventStore:
 class EventDetector:
     """Stateful detector implementing alarms and transitions for sg-hub and sg-field-node."""
 
-    def __init__(self) -> None:
+    def __init__(self, hub_offline_after_s: float = 15.0) -> None:
         self._alarms: dict[tuple[str, str], dict[str, Any]] = {}
         self._prev_hub: dict[str, Any] = {}
         self._prev_node1: dict[str, Any] = {}
         self._pump_started_at: float | None = None
         self._last_irr_ts: Any = None
+        # grace period so a single dropped poll does not count as an outage
+        self.hub_offline_after_s = hub_offline_after_s
+        self._hub_down_since: float | None = None
 
     @property
     def active_alarms(self) -> list[dict[str, Any]]:
@@ -287,6 +298,29 @@ class EventDetector:
                 )
             )
 
+    def report_hub_down(self, reason: str, now_monotonic: float) -> list[DetectedEvent]:
+        """Call when a poll fails (hub unreachable or CoreIOT data stale).
+
+        Raises HUB_OFFLINE once the hub has been down for ``hub_offline_after_s``;
+        the next successful ``evaluate()`` clears it.
+        """
+        events: list[DetectedEvent] = []
+        if self._hub_down_since is None:
+            self._hub_down_since = now_monotonic
+        down_s = now_monotonic - self._hub_down_since
+        self._update_hysteresis(
+            events,
+            device="sg-hub",
+            alarm_type="HUB_OFFLINE",
+            severity="CRITICAL",
+            raise_cond=down_s >= self.hub_offline_after_s,
+            clear_cond=False,
+            raise_msg=f"ESP32-S3 Hub (sg-hub) unreachable for {int(down_s)}s: {reason}",
+            clear_msg="",
+            payload={"down_s": int(down_s), "reason": reason},
+        )
+        return events
+
     def evaluate(
         self,
         hub: dict[str, Any],
@@ -296,6 +330,20 @@ class EventDetector:
         events: list[DetectedEvent] = []
         node1 = node1 or {}
         now_s = now_monotonic if now_monotonic is not None else datetime.now(timezone.utc).timestamp()
+
+        # fresh data arrived, so the hub is reachable again
+        self._hub_down_since = None
+        self._update_hysteresis(
+            events,
+            device="sg-hub",
+            alarm_type="HUB_OFFLINE",
+            severity="CRITICAL",
+            raise_cond=False,
+            clear_cond=True,
+            raise_msg="",
+            clear_msg="ESP32-S3 Hub (sg-hub) is reachable again",
+            payload={},
+        )
 
         min_soil = int(hub.get("min_soil", 40))
         soil_pct = hub.get("soil_pct")
