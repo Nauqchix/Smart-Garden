@@ -14,7 +14,7 @@ Custom FastAPI + SQLite web dashboard aligned with [`coreiot/DEVICE_CONTRACT.md`
   - `DHT_ERROR` (`MAJOR`, `sg-hub`): raises when `dht_ok == false`, clears when `dht_ok == true`.
   - `NODE1_OFFLINE` (`WARNING`, `sg-hub`): raises when `node1_online == false`, clears when `node1_online == true`.
   - `HUB_OFFLINE` (`CRITICAL`, `sg-hub`): raises when the hub has been unreachable for `HUB_OFFLINE_AFTER_SEC` (default 15 s) — LAN polling fails, or in `coreiot` mode the newest hub telemetry is older than `HUB_STALE_SEC` (default 30 s). Clears on the next successful poll.
-  - Transition events (`INFO`): `IRRIGATION_START`, `IRRIGATION_STOP` (with duration), `MODE_CHANGED`, `GARDEN_STATE_CHANGED`, and `NODE1_RELAY_CHANGED`.
+  - Transition events (`INFO`): `IRRIGATION_START`, `IRRIGATION_STOP` (with duration), `MODE_CHANGED`, `GARDEN_STATE_CHANGED`, and `NODE1_RELAY_CHANGED`. A `NEED_WATER -> NORMAL` change is only logged once `soil_pct >= min_soil + 3` (same band as `DRY_SOIL`), so soil-sensor noise does not toggle the garden state in the log.
 - **Persistence & Export**: Saves all events and the latest 500 telemetry samples in `events.db` (SQLite) with Chart.js trend charts, severity/device filters, and CSV export (`/api/events/export`).
 
 ## Setup & Run

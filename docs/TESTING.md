@@ -61,7 +61,7 @@ Save files to `report/evidence/`.
 
 ## TC-N06-02 — Dry Soil Alarm Ignores Sensor Jitter
 
-Verifies that the dashboard raises `DRY_SOIL` once when soil moisture drops below `min_soil`, does **not** raise/clear repeatedly while the reading jitters around the threshold, and clears only when moisture reaches `min_soil + 3`.
+Verifies that the dashboard raises `DRY_SOIL` once when soil moisture drops below `min_soil`, does **not** raise/clear repeatedly while the reading jitters around the threshold, and clears only when moisture reaches `min_soil + 3`. The `NORMAL` ↔ `NEED_WATER` garden-state events follow the same thresholds.
 
 | | Default (`min_soil = 40`) |
 |---|---|
@@ -94,14 +94,14 @@ Watch the soil reading on the dashboard Overview (or LCD page 1, `S<value>%`).
 |---|---|---|
 | 1 | Start the dashboard and open `http://localhost:8000`. Note the `min_soil` value (default `40`) | Live data appears, no `DRY_SOIL` alarm |
 | 2 | Put the probe in water or moist soil until the reading is **≥ 45%** | No `DRY_SOIL` alarm |
-| 3 | **Slowly lift the probe out** until the reading drops **below 40%** | Exactly one `DRY_SOIL` (`CRITICAL`, `RAISED`): `Soil moisture dropped to 39% (threshold < 40%)` |
-| 4 | Hold the probe so the reading **hovers between 38% and 42%** for about **1 minute** (~12 polls) | No new `DRY_SOIL` or `DRY_SOIL_CLEARED` events; the alarm stays active |
-| 5 | **Push the probe back in** until the reading is **≥ 43%** | Exactly one `DRY_SOIL_CLEARED` (`INFO`): `Soil moisture recovered to 43% (>= 43%)` |
+| 3 | **Slowly lift the probe out** until the reading drops **below 40%** | Exactly one `DRY_SOIL` (`CRITICAL`, `RAISED`): `Soil moisture dropped to 39% (threshold < 40%)`, and one `GARDEN_STATE_CHANGED`: `NORMAL -> NEED_WATER` |
+| 4 | Hold the probe so the reading **hovers between 38% and 42%** for about **1 minute** (~12 polls) | No new `DRY_SOIL`, `DRY_SOIL_CLEARED` or `GARDEN_STATE_CHANGED` events; the alarm stays active |
+| 5 | **Push the probe back in** until the reading is **≥ 43%** | Exactly one `DRY_SOIL_CLEARED` (`INFO`): `Soil moisture recovered to 43% (>= 43%)`, and one `GARDEN_STATE_CHANGED`: `NEED_WATER -> NORMAL` |
 
-**Pass:** the Event Log shows exactly **one** `DRY_SOIL` followed by **one** `DRY_SOIL_CLEARED`.
+**Pass:** the Event Log shows exactly **one** `DRY_SOIL` → `DRY_SOIL_CLEARED` pair and **one** `NORMAL -> NEED_WATER` → `NEED_WATER -> NORMAL` pair.
 
 > [!NOTE]
-> - During step 4 you may still see `GARDEN_STATE_CHANGED` events toggling `NORMAL` ↔ `NEED_WATER`. Those come from the hub firmware's `garden_state`, which switches exactly at `min_soil` with no band — they do not fail this test.
+> - The **live** garden state (Overview card, LCD page 2, NeoPixel colour) comes straight from the hub firmware, which switches exactly at `min_soil`, so it may still toggle during step 4. Only the logged events are held — this does not fail the test.
 > - CoreIOT's own *Dry Soil* device-profile alarm clears at `min_soil`, so it clears slightly earlier than the dashboard's alarm. This is expected.
 
 ### Evidence to capture
@@ -114,8 +114,8 @@ Save files to `report/evidence/`.
 
 ### Results
 
-| Run | `min_soil` | Raised at (soil %) | Hover range (%) | Hover duration (s) | Extra `DRY_SOIL*` events during hover | Cleared at (soil %) | Pass / Fail |
-|---|---:|---:|---|---:|---:|---:|---|
-| 1 | | | | | | | |
-| 2 | | | | | | | |
-| 3 | | | | | | | |
+| Run | `min_soil` | Raised at (soil %) | Hover range (%) | Hover duration (s) | Extra `DRY_SOIL*` events during hover | Extra `GARDEN_STATE_CHANGED` during hover | Cleared at (soil %) | Pass / Fail |
+|---|---:|---:|---|---:|---:|---:|---:|---|
+| 1 | | | | | | | | |
+| 2 | | | | | | | | |
+| 3 | | | | | | | | |

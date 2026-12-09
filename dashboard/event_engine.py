@@ -250,6 +250,7 @@ class EventDetector:
         self._prev_node1: dict[str, Any] = {}
         self._pump_started_at: float | None = None
         self._last_irr_ts: Any = None
+        self._reported_gstate: str | None = None  # last garden_state logged (after NEED_WATER hold)
         # grace period so a single dropped poll does not count as an outage
         self.hub_offline_after_s = hub_offline_after_s
         self._hub_down_since: float | None = None
@@ -512,9 +513,19 @@ class EventDetector:
                     )
                 )
 
-            gstate = hub.get("garden_state")
-            prev_gstate = self._prev_hub.get("garden_state")
-            if gstate and prev_gstate and gstate != prev_gstate:
+        gstate = hub.get("garden_state")
+        if gstate:
+            # The firmware flips NEED_WATER <-> NORMAL exactly at min_soil, so soil-sensor
+            # noise toggles it every poll. Hold NEED_WATER until the DRY_SOIL clear level.
+            if (
+                self._reported_gstate == "NEED_WATER"
+                and gstate == "NORMAL"
+                and soil_pct is not None
+                and int(soil_pct) < min_soil + DRY_SOIL_CLEAR_MARGIN
+            ):
+                gstate = "NEED_WATER"
+            prev_gstate = self._reported_gstate
+            if prev_gstate and gstate != prev_gstate:
                 events.append(
                     DetectedEvent(
                         device="sg-hub",
@@ -525,6 +536,7 @@ class EventDetector:
                         payload={"from": prev_gstate, "to": gstate},
                     )
                 )
+            self._reported_gstate = gstate
 
         self._prev_hub = dict(hub)
 

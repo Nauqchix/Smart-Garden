@@ -125,6 +125,26 @@ class TestEventDetector(unittest.TestCase):
         stop_ev = next(e for e in evs2 if e.event_type == "IRRIGATION_STOP")
         self.assertEqual(stop_ev.payload["duration_s"], 30)
 
+    def _firmware_hub(self, soil: int, **extra) -> dict:
+        """Hub snapshot whose garden_state follows main.cpp gardenState(): NEED_WATER exactly at soil < min_soil."""
+        return {**self.base_hub, "soil_pct": soil,
+                "garden_state": "NEED_WATER" if soil < 40 else "NORMAL", **extra}
+
+    def _state_changes(self, events) -> list:
+        return [(e.payload["from"], e.payload["to"]) for e in events if e.event_type == "GARDEN_STATE_CHANGED"]
+
+    def test_garden_state_ignores_need_water_jitter_around_min_soil(self) -> None:
+        events = []
+        for i, soil in enumerate([45, 39, 40, 39, 41, 39, 42, 39, 43]):
+            events += self.det.evaluate(self._firmware_hub(soil), self.base_n1, now_monotonic=float(i))
+        self.assertEqual(self._state_changes(events), [("NORMAL", "NEED_WATER"), ("NEED_WATER", "NORMAL")])
+
+    def test_garden_state_need_water_to_watering_is_not_held(self) -> None:
+        self.det.evaluate(self._firmware_hub(45), self.base_n1, now_monotonic=0.0)
+        self.det.evaluate(self._firmware_hub(38), self.base_n1, now_monotonic=1.0)
+        evs = self.det.evaluate(self._firmware_hub(39, garden_state="WATERING"), self.base_n1, now_monotonic=2.0)
+        self.assertEqual(self._state_changes(evs), [("NEED_WATER", "WATERING")])
+
     def test_hub_offline_raised_only_after_grace_period(self) -> None:
         self.det.evaluate(self.base_hub, self.base_n1, now_monotonic=0.0)
         self.assertEqual(self.det.report_hub_down("timeout", now_monotonic=5.0), [])
