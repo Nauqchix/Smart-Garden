@@ -17,6 +17,8 @@ MQTT: `app.coreiot.io:1883`, username = `sg-hub` device access token.
 | `soil_pct`, `soil_raw` | int | Soil moisture % (calibrated, dry 3800 / wet 1300) and raw ADC from Node 1 |
 | `lux` | int | BH1750 illuminance (lx) on ESP32-S3 (`I2C 0x23`) |
 | `rain_pct` | int | Rain / water level % (0–100) from Node 1 |
+
+`soil_pct`, `soil_raw` and `rain_pct` are only sent while Node 1 is online (`node1_online == true`). While it is offline — and at boot before its first ESP-NOW packet — the keys are omitted, so CoreIOT keeps the last real value with its original timestamp instead of a stale or 0 % reading.
 | `temperature`, `humidity` | float, int | DHT22 on ESP32-S3 (`GPIO6`) |
 | `dht_ok` | bool | `false` when DHT22 read fails |
 | `relay_on` | bool | Real pump relay state on Node 1 |

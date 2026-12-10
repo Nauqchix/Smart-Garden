@@ -45,6 +45,7 @@ struct SensorData {
     int soilPct = 0;
     int rainRaw = 0;
     int rainPct = 0;
+    bool soilOk = false;  // soil/rain values are live from the C3 field node (false at boot / node offline)
     float tempC = NAN;
     float humidity = NAN;
     bool dhtOk = false;

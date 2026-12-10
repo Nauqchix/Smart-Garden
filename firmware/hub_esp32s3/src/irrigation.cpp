@@ -128,6 +128,9 @@ bool Irrigation::manual(bool on, uint32_t nowMs, int soilPct) {
 
 void Irrigation::tick(uint32_t nowMs, const SensorData &s, const LocalTime &t) {
     lastSoil_ = s.soilPct;
+    // Soil and rain come from the C3 field node. Without live data (boot, node offline)
+    // automatic modes must not act on the default/stale values; MANUAL still works.
+    const bool haveField = s.soilOk;
     const bool raining = s.rainPct >= rainStop_;
     const bool locked = lockSet_ && (int32_t)(nowMs - lockUntilMs_) < 0;
     if (lockSet_ && !locked) lockSet_ = false;
@@ -137,6 +140,8 @@ void Irrigation::tick(uint32_t nowMs, const SensorData &s, const LocalTime &t) {
         const uint32_t runS = (nowMs - startMs_) / 1000;
         if (runS >= MAX_PUMP_RUN_S) {
             stop(nowMs, s.soilPct);
+        } else if (active_ != Trigger::MANUAL && !haveField) {
+            stop(nowMs, s.soilPct);  // lost field-node data: stop automatic watering
         } else if (active_ != Trigger::MANUAL && raining) {
             stop(nowMs, s.soilPct);  // stop automatic watering when rain is detected
         } else if (plannedS_ > 0 && runS >= plannedS_) {
@@ -149,6 +154,7 @@ void Irrigation::tick(uint32_t nowMs, const SensorData &s, const LocalTime &t) {
     }
 
     // 2) start conditions for the current mode
+    if (!haveField) return;
     switch (mode_) {
         case Mode::MANUAL:
             break;

@@ -16,6 +16,7 @@ volatile int8_t lastSendAck = -1;  // -1: pending, 1: success, 0: fail
 bool currentRelayOn = false;
 uint32_t txSeq = 0;
 unsigned long lastSendMs = 0;
+bool sendNow = false;  // report right after a command so the hub learns the new relay state
 
 void applyRelay(bool on) {
     currentRelayOn = on;
@@ -130,13 +131,15 @@ void loop() {
     if (pendingCommand) {
         pendingCommand = false;
         applyRelay(targetRelayOn);
+        sendNow = true;
         Serial.printf("[C3] Command received -> Relay=%s, Auto=%s\n",
                       currentRelayOn ? "ON" : "OFF",
                       autoMode ? "YES" : "NO");
     }
 
     const unsigned long now = millis();
-    if (now - lastSendMs >= SEND_INTERVAL_MS) {
+    if (sendNow || now - lastSendMs >= SEND_INTERVAL_MS) {
+        sendNow = false;
         lastSendMs = now;
 
         const int soilRaw = readAveragedAdc(PIN_SOIL);

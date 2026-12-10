@@ -229,11 +229,12 @@ def fetch_snapshot() -> tuple[dict[str, Any], dict[str, Any]]:
     resp = requests.get(f"{ESP32_HUB_URL}/api/status", timeout=5)
     resp.raise_for_status()
     hub = resp.json()
+    # The hub omits soil/rain while the C3 is offline: keep them missing (None), not 0 %
     node1 = {
         "online": bool(hub.get("node1_online", False)),
-        "soil_pct": hub.get("soil_pct", 0),
-        "soil_raw": hub.get("soil_raw", 0),
-        "rain_pct": hub.get("rain_pct", 0),
+        "soil_pct": hub.get("soil_pct"),
+        "soil_raw": hub.get("soil_raw"),
+        "rain_pct": hub.get("rain_pct"),
         "relay_on": bool(hub.get("relay_on", False)),
     }
     return hub, node1

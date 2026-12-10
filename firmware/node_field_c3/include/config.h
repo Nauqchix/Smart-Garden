@@ -17,8 +17,9 @@ constexpr int SOIL_WET_RAW = 1300;
 constexpr int RAIN_DRY_RAW = 4095;
 constexpr int RAIN_WET_RAW = 1200;
 
-// Must match the Wi-Fi channel printed by ESP32-S3 hub (Iphone 12 hotspot = channel 6).
-constexpr uint8_t WIFI_CHANNEL = 6;
+// Must match the Wi-Fi channel printed by ESP32-S3 hub ("[WIFI] Connected! ... | Channel=N").
+// Iphone 12 hotspot = channel 6; current Wi-Fi (192.168.36.x) = channel 11.
+constexpr uint8_t WIFI_CHANNEL = 11;
 
 // ESP32-S3 STA MAC Address captured from S3 boot log (98:A3:16:EB:C8:68).
 constexpr uint8_t HUB_MAC[6] = {0x98, 0xA3, 0x16, 0xEB, 0xC8, 0x68};

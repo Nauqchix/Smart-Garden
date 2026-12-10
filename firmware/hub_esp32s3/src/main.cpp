@@ -49,6 +49,7 @@ bool gwChildConnected = false;
 bool wifiPrinted = false;
 uint32_t lastN1Seq = 0;
 bool lastN1Online = false;
+bool lastN1Relay = false;
 uint32_t lastTelemetryMs = 0;
 uint32_t lastWifiTryMs = 0;
 uint32_t lastLcdPageMs = 0;
@@ -133,9 +134,14 @@ void fillHubTelemetry(JsonDocument &d, bool full) {
     d["next_irrigation"] = next;
     d["garden_state"] = gardenState();
     if (!full) return;
-    d["soil_pct"] = sens.soilPct;
-    d["soil_raw"] = sens.soilRaw;
-    d["rain_pct"] = sens.rainPct;
+    // Soil/rain come from the C3: only publish live values. While the node is offline
+    // (or before its first packet at boot) the keys are omitted, so CoreIOT shows the
+    // last real value with an ageing timestamp instead of a fresh stale/0 % reading.
+    if (sens.soilOk) {
+        d["soil_pct"] = sens.soilPct;
+        d["soil_raw"] = sens.soilRaw;
+        d["rain_pct"] = sens.rainPct;
+    }
     d["dht_ok"] = sens.dhtOk;
     if (sens.dhtOk) {
         d["temperature"] = roundf(sens.tempC * 10) / 10;
@@ -271,12 +277,19 @@ void handleWifi(uint32_t now) {
 void handleNode1(uint32_t now) {
     node1::tick(now);
     n1 = node1::snapshot();
+    sens.soilOk = n1.online;  // automatic irrigation only acts on live field-node data
 
     if (n1.online) {
         sens.soilRaw = n1.soilRaw;
         sens.soilPct = n1.soilPct;
         sens.rainRaw = n1.rainRaw;
         sens.rainPct = n1.rainPct;
+        // C3 confirmed a new relay state: publish relay_on now instead of at the next
+        // 5 s telemetry, so the dashboard switch does not show the old state for seconds
+        if (n1.relayOn != lastN1Relay) {
+            lastN1Relay = n1.relayOn;
+            stateDirty = true;
+        }
     }
 
     if (!coreiot::connected()) return;

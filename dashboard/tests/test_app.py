@@ -54,6 +54,27 @@ class TestHubOfflineWiring(unittest.TestCase):
         app.handle_poll_failure(requests.Timeout("Read timed out. (read timeout=5)"), now_monotonic=0.0)
         self.assertTrue(self.store.list_events()[0]["message"].endswith(": timeout"))
 
+    def test_esp32_missing_field_node_values_stay_missing(self) -> None:
+        # hub firmware omits soil/rain while the C3 is offline -> must not become 0 %
+        status = {"node1_online": False, "relay_on": False, "temperature": 27.0, "dht_ok": True,
+                  "mode": "AUTO", "garden_state": "NODE_OFFLINE", "min_soil": 40}
+        resp = mock.Mock()
+        resp.json.return_value = status
+        with mock.patch.object(app, "DATA_SOURCE", "esp32"), \
+                mock.patch.object(app.requests, "get", return_value=resp):
+            hub, node1 = app.fetch_snapshot()
+        self.assertIsNone(node1["soil_pct"])
+        self.assertIsNone(node1["soil_raw"])
+        self.assertIsNone(node1["rain_pct"])
+
+    def test_flood_alarm_not_cleared_while_field_node_offline(self) -> None:
+        detector = EventDetector()
+        detector.evaluate({"rain_pct": 80}, {"rain_pct": 80}, now_monotonic=0.0)
+        offline_hub = {"node1_online": False}
+        offline_n1 = {"online": False, "soil_pct": None, "rain_pct": None}
+        events = detector.evaluate(offline_hub, offline_n1, now_monotonic=5.0)
+        self.assertNotIn("FLOOD_RISK_CLEARED", [e.event_type for e in events])
+
     def test_coreiot_stale_telemetry_counts_as_failure(self) -> None:
         old_ms = (time.time() - 120) * 1000
         fake = mock.Mock()
