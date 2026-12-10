@@ -41,7 +41,7 @@ Course grading formula (per `Project_Annoucement_IoT.pdf`):
 | Code | Rubric Element | Points | Implementation in This System | Required Evidence (Report & Video) |
 |---|---|---:|---|---|
 | **T04** | Information inferred by AI (TinyML on device) | 1.0 | `ai_should_water(tempC, humidity, soilPct, lux, rainPct, minSoil)` in `firmware/hub_esp32s3/include/ai_model.h` executed in `Mode::AI` | Serial `[MODE] AI` / irrigation logs + LCD/Dashboard showing `AI` trigger |
-| **T05** | Tooling for data collection, training & export | 1.0 | `tinyml/collect_data.py` records labeled CSV from `/api/status` or CoreIOT + `tinyml/train_export.py` trains & exports `ai_model.h` | CLI screenshots, test/CV accuracy, confusion matrix, dataset summary |
+| **T05** | Tooling for data collection, training & export | 1.0 | `tinyml/collect_data.py` records labeled CSV from `/api/status` or CoreIOT + `tinyml/train_export.py` trains & exports `ai_model.h` | Dataset + collection logs + metrics in `report/evidence/tinyml/`, test/CV accuracy, confusion matrix, block setup photos |
 | **T06** | Wireless communication using ESP-NOW | 1.5 | `node_field_c3` sends `FieldTelemetryPacket` every 2s to `hub_esp32s3`; `hub_esp32s3` sends `FieldCommandPacket` to actuate the relay on C3 | Serial logs from both boards + wireless actuation video |
 | **T07** | On-device Web Server (self-implemented) | 1.0 | `src/web_local.cpp` serves `GET /`, `GET /api/status`, `POST /api/pump`, `POST /api/mode` on ESP32-S3 port 80 | Browser screenshot + video toggling pump/mode via local IP |
 | **T11** | CoreIOT templates, dashboards & remote control | 1.0 | `coreiot/dashboards/smart_garden.json` bound to `sg-hub` and `sg-field-node` with RPC switches & settings | CoreIOT Dashboard screenshots + video controlling both devices |
@@ -68,9 +68,11 @@ The authoritative MQTT, RPC, Shared Attribute, Gateway API, and Alarm definition
 
 ## 4. TinyML Specification (`T04`, `T05`)
 
+- **Scenario**: indoor bed / greenhouse under a grow lamp — water when the soil is dry, wait while the lamp is on unless the soil is very dry, never water when the water-level sensor reads high. Full procedure and results: [`tinyml/README.md`](../tinyml/README.md).
 - **CSV Dataset Columns**: `timestamp_utc, temperature, humidity, soil_pct, lux, rain_pct, min_soil, should_water` (`0` or `1`).
-- **Model Features**: `[temperature, humidity, soil_margin, lux, rain_pct]` where `soil_margin = soil_pct - min_soil`.
-- **Supported Architectures**: `DecisionTreeClassifier` (`--model tree`) or compact 1-hidden-layer ReLU MLP (`--model mlp`) with `isfinite()` median-imputation guards.
+- **Candidate Features**: `[temperature, humidity, soil_margin, lux, rain_pct]` where `soil_margin = soil_pct - min_soil`; `--features` selects the subset a model uses.
+- **Supported Architectures**: `DecisionTreeClassifier` (`--model tree`) or compact 1-hidden-layer ReLU MLP (`--model mlp`) with `isfinite()` median-imputation guards; MLP inputs are clamped to the training range.
+- **Deployed Model**: MLP `3 → 8 → 1` on `soil_margin, lux, rain_pct`, trained on 270 labelled samples (82 unique) recorded on the real hardware; test / CV / unique-row CV accuracy 1.000. Waters below 43 % soil with the lamp off, below 19 % with the lamp on (≥ ~310 lx), never at water level ≥ 18 %.
 
 ---
 

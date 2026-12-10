@@ -6,6 +6,7 @@ Step-by-step test scenarios run on the real hardware. Each scenario lists the ex
 |---|---|---|
 | [TC-N06-01](#tc-n06-01--hub-offline-alarm-lan-mode) | Hub offline alarm (LAN mode) | `N06` |
 | [TC-N06-02](#tc-n06-02--dry-soil-alarm-ignores-sensor-jitter) | Dry soil alarm ignores sensor jitter | `N06` |
+| [TC-T04-01](#tc-t04-01--ai-irrigation-decisions-on-the-hub) | AI irrigation decisions on the hub | `T04` |
 
 ---
 
@@ -119,3 +120,49 @@ Save files to `report/evidence/`.
 | 1 | | | | | | | | |
 | 2 | | | | | | | | |
 | 3 | | | | | | | | |
+
+---
+
+## TC-T04-01 — AI Irrigation Decisions on the Hub
+
+Verifies that the trained model in `ai_model.h` (see [tinyml/README.md](../tinyml/README.md)) makes the expected watering decisions on the real ESP32-S3 in `AI` mode: wait while the grow lamp is on and the soil is near the threshold, water when the lamp goes off, water very dry soil even under the lamp, and never water when the water level is high.
+
+### Prerequisites
+- `sg-hub` flashed with the trained `ai_model.h`; `sg-field-node` (C3) online (LCD page 2 shows `C3OK`).
+- Hub serial monitor open (`115200`) to see `[IRR]` lines, and `http://<hub-ip>/` open to read soil / lux / rain.
+- The lab setup used for the dataset: paper towel + water drops for the soil probe, phone flashlight propped at a fixed distance from the BH1750 as the "grow lamp" (~670 lx; room light ~140 lx).
+
+> [!IMPORTANT]
+> After every AI watering run the hub waits **10 minutes** before the AI decides again (`AI_COOLDOWN_S`). Changing mode does **not** clear this wait — **restart the hub** (RST button or re-plug USB) between steps that expect a start. The mode is saved, so the hub comes back in `AI`.
+
+> [!NOTE]
+> The relay switches for real. Disconnect the pump or point its outlet into a container.
+
+### Steps
+
+| # | Setup (check on `http://<hub-ip>/`) | Action | Expected result |
+|---|---|---|---|
+| 1 | Damp towel, soil **36–38 %**, lamp **on** (≥ 500 lx), water level dry | Switch mode to **`AI`**, wait **30 s** | **No** `[IRR] START`; relay stays OFF; `pump_trigger = NONE` |
+| 2 | Same towel | Turn the lamp **off** (room light) | Within a few seconds: `[IRR] START AI soil=36%`, relay clicks ON, dashboard shows trigger `AI`. After 90 s: `[IRR] STOP AI ... dur=90s` |
+| 3 | **Restart the hub.** Dry towel, soil **0–5 %**, lamp **on** | Wait for the C3 to reconnect (`node1_online = true`) | `[IRR] START AI soil=0%` — very dry soil is watered even under the lamp |
+| 4 | **Restart the hub.** Damp towel, soil **30–35 %**, lamp off, spray the water-level sensor to **≥ 50 %** | Wait 30 s | **No** `[IRR] START` (blocked by the model and by the hub's `rain_stop`) |
+| 5 | *(optional)* Same as 4 but a light spray so water level reads **20–45 %** | Wait 30 s | **No** `[IRR] START` — this one is the model's own rule (it stops from ~18 %); the hub's `rain_stop` (50 %) does not apply |
+
+**Pass:** steps 1, 4 (and 5) never start the pump; steps 2 and 3 start it with trigger `AI`.
+
+### Evidence to capture
+- Serial log of each step showing the `[IRR] START AI` / `STOP AI` lines (or their absence).
+- Screenshots of `http://<hub-ip>/` (or the CoreIOT dashboard) with soil, lux, water level and `pump_trigger` for each step.
+- Video clip of steps 1 → 2: lamp on, nothing happens; lamp off, the relay clicks on. This is the clearest demo of the model for T04.
+
+Save files to `report/evidence/`.
+
+### Results
+
+| Step | Soil (%) | Lux | Water level (%) | Expected | Observed (`[IRR]` line / relay) | Pass / Fail |
+|---|---:|---:|---:|---|---|---|
+| 1 | | | | No start | | |
+| 2 | | | | Start (AI) | | |
+| 3 | | | | Start (AI) | | |
+| 4 | | | | No start | | |
+| 5 | | | | No start | | |
