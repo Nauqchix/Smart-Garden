@@ -12,8 +12,11 @@ constexpr uint8_t PIN_LED = 8;    // Onboard LED on ESP32-C3 SuperMini (active-L
 constexpr bool RELAY_ACTIVE_LOW = true;
 
 // 12-bit ADC calibration endpoints (measure dry/wet raw values in Serial Monitor).
-constexpr int SOIL_DRY_RAW = 3800;
-constexpr int SOIL_WET_RAW = 1300;
+// Soil calibrated 2026-12-10 (31-sample averages, sensor on 3.3 V):
+//   dry = probe in dry paper towel -> 3108 (range 3089-3123)
+//   wet = probe in water up to the line -> 1276 (range 1242-1301)
+constexpr int SOIL_DRY_RAW = 3108;
+constexpr int SOIL_WET_RAW = 1276;
 constexpr int RAIN_DRY_RAW = 4095;
 constexpr int RAIN_WET_RAW = 1200;
 
