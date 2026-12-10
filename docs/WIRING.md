@@ -77,7 +77,8 @@ Pin assignments match [`firmware/hub_esp32s3/include/config.h`](../firmware/hub_
      `[SENSORS] DHT22 ready | BH1750 OK (0x23)`
      `[WIFI] Connected! IP=... | Channel=<N> | STA MAC=<AA:BB:CC:DD:EE:FF>`
 2. **Flash `firmware/node_field_c3` second**:
-   - Paste `<AA:BB:CC:DD:EE:FF>` into `HUB_MAC` and `<N>` into `WIFI_CHANNEL` inside `firmware/node_field_c3/include/config.h`.
+   - Paste `<AA:BB:CC:DD:EE:FF>` into `HUB_MAC` inside `firmware/node_field_c3/include/config.h`.
+   - No need to copy `<N>`: the C3 finds the hub's channel itself. On boot it uses the last channel that worked; after ~6 s without ACKs it scans channels 1–13 and logs `[C3] Hub found on channel <N>`. This keeps working when a hotspot/router changes channel.
    - Upload (`pio run -e esp32c3 -t upload`). If flashing C3 fails to enter bootloader, hold **BOOT**, tap **RST**, then release **BOOT**.
 3. **Verify bidirectional link**:
    - LCD page 2 shows `Lux <val> R<y>%` and `C3OK`.

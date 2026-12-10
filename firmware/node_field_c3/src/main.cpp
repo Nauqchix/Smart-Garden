@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
@@ -17,6 +18,48 @@ bool currentRelayOn = false;
 uint32_t txSeq = 0;
 unsigned long lastSendMs = 0;
 bool sendNow = false;  // report right after a command so the hub learns the new relay state
+
+Preferences prefs;
+uint8_t wifiChannel = WIFI_CHANNEL;  // channel currently used for ESP-NOW
+uint8_t failStreak = 0;              // consecutive packets the hub did not ACK
+
+void setChannel(uint8_t ch) {
+    esp_wifi_set_promiscuous(true);
+    esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+    esp_wifi_set_promiscuous(false);
+    wifiChannel = ch;
+}
+
+// Send to the hub and wait for the radio's result: 1 = hub ACKed, 0 = no ACK, -1 = send error/timeout.
+int8_t sendToHub(const FieldTelemetryPacket &pkt) {
+    lastSendAck = -1;
+    if (esp_now_send(HUB_MAC, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt)) != ESP_OK) return -1;
+    const uint32_t start = millis();
+    while (lastSendAck == -1 && millis() - start < ACK_TIMEOUT_MS) delay(1);
+    return lastSendAck;
+}
+
+void rememberChannel() {
+    if (prefs.getUChar("ch", 0) != wifiChannel) prefs.putUChar("ch", wifiChannel);
+}
+
+// Try every channel until the hub ACKs. Returns true and stays on that channel if found.
+bool findHubChannel(const FieldTelemetryPacket &pkt) {
+    const uint8_t start = wifiChannel;
+    Serial.printf("[C3] Hub not answering on channel %u -> scanning 1..%u\n", start, MAX_WIFI_CHANNEL);
+    for (uint8_t i = 1; i <= MAX_WIFI_CHANNEL; ++i) {
+        const uint8_t ch = (start + i - 1) % MAX_WIFI_CHANNEL + 1;  // start+1 ... wraps ... start
+        setChannel(ch);
+        if (sendToHub(pkt) == 1) {
+            Serial.printf("[C3] Hub found on channel %u\n", ch);
+            rememberChannel();
+            return true;
+        }
+    }
+    setChannel(start);
+    Serial.println("[C3] Hub not found on any channel (hub off?) - retrying next cycle");
+    return false;
+}
 
 void applyRelay(bool on) {
     currentRelayOn = on;
@@ -76,9 +119,12 @@ void initEspNow() {
     WiFi.setSleep(false);
     WiFi.setTxPower(WIFI_POWER_8_5dBm);  // Required for ESP32-C3 SuperMini ceramic antenna RF stability
     WiFi.disconnect();
-    esp_wifi_set_promiscuous(true);
-    esp_wifi_set_channel(WIFI_CHANNEL, WIFI_SECOND_CHAN_NONE);
-    esp_wifi_set_promiscuous(false);
+
+    // start on the last channel that reached the hub; WIFI_CHANNEL on a fresh board
+    prefs.begin("sgc3", false);
+    uint8_t startCh = prefs.getUChar("ch", WIFI_CHANNEL);
+    if (startCh < 1 || startCh > MAX_WIFI_CHANNEL) startCh = WIFI_CHANNEL;
+    setChannel(startCh);
 
     uint8_t actualCh = 0;
     wifi_second_chan_t secondCh = WIFI_SECOND_CHAN_NONE;
@@ -86,7 +132,7 @@ void initEspNow() {
 
     Serial.print("[C3] STA MAC: ");
     Serial.println(WiFi.macAddress());
-    Serial.printf("[C3] Wi-Fi Channel: %u (target %u)\n", actualCh, WIFI_CHANNEL);
+    Serial.printf("[C3] Wi-Fi Channel: %u (auto-detects the hub's channel)\n", actualCh);
 
     if (esp_now_init() != ESP_OK) {
         Serial.println("[C3] ESP-NOW init failed!");
@@ -166,18 +212,25 @@ void loop() {
         pkt.checksum = sgCalcChecksum(
             reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt) - 1);
 
-        lastSendAck = -1;
-        const esp_err_t res = esp_now_send(
-            HUB_MAC, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
-        delay(30);
+        int8_t ack;
+        if (failStreak >= SCAN_AFTER_FAILS) {
+            ack = findHubChannel(pkt) ? 1 : 0;
+        } else {
+            ack = sendToHub(pkt);
+        }
+        if (ack == 1) {
+            failStreak = 0;
+        } else if (failStreak < 255) {
+            ++failStreak;
+        }
 
-        const char *ackStr = (lastSendAck == 1) ? "OK" : (lastSendAck == 0 ? "FAIL" : "--");
-        Serial.printf("[C3] #%lu | Soil=%u%% (%d) Rain=%u%% (%d) Relay=%s | tx=%s ack=%s\n",
+        const char *ackStr = (ack == 1) ? "OK" : (ack == 0 ? "FAIL" : "ERR");
+        Serial.printf("[C3] #%lu | Soil=%u%% (%d) Rain=%u%% (%d) Relay=%s | ch=%u ack=%s\n",
                       static_cast<unsigned long>(pkt.seq),
                       soilPct, soilRaw,
                       rainPct, rainRaw,
                       currentRelayOn ? "ON" : "OFF",
-                      res == ESP_OK ? "OK" : "ERR",
+                      wifiChannel,
                       ackStr);
     }
 

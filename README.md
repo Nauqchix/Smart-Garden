@@ -84,9 +84,9 @@ Assignment/
 1. **Wire & Flash ESP32-S3 Hub (`sg-hub`) First**:
    - Follow [docs/WIRING.md](docs/WIRING.md).
    - Copy `firmware/hub_esp32s3/include/secrets.example.h` to `firmware/hub_esp32s3/include/secrets.h` (Git-ignored) and fill in your 2.4 GHz Wi-Fi and CoreIOT `sg-hub` token.
-   - Build & upload `firmware/hub_esp32s3` (`pio run -e esp32s3 -t upload`) and open Serial Monitor (`115200`) to record the **Wi-Fi Channel** and **STA MAC**.
+   - Build & upload `firmware/hub_esp32s3` (`pio run -e esp32s3 -t upload`) and open Serial Monitor (`115200`) to record the hub's **STA MAC**.
 2. **Configure & Flash ESP32-C3 Field Node (`sg-field-node`)**:
-   - Update `HUB_MAC` and `WIFI_CHANNEL` in `firmware/node_field_c3/include/config.h`.
+   - Update `HUB_MAC` in `firmware/node_field_c3/include/config.h`. The Wi-Fi channel is detected automatically (the C3 scans channels 1–13 until the hub answers and remembers it).
    - Build & upload `firmware/node_field_c3` (`pio run -e esp32c3 -t upload`).
 3. **Run the Custom Event Dashboard (`N06`) & TinyML (`T04 + T05`)**:
    - Start `dashboard/` (`uvicorn app:app --reload --port 8000`) and open `http://localhost:8000`.

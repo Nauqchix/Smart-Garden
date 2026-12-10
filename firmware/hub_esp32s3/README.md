@@ -23,7 +23,7 @@ Soil moisture, rain/water level, and the pump relay are connected to **Node 1 (`
    pio run -e esp32s3 -t upload
    pio device monitor -b 115200
    ```
-3. Note the **`Channel`** and **`STA MAC`** printed in Serial Monitor, paste them into `firmware/node_field_c3/include/config.h`, then flash `node_field_c3`.
+3. Note the **`STA MAC`** printed in Serial Monitor, paste it into `HUB_MAC` in `firmware/node_field_c3/include/config.h`, then flash `node_field_c3`. The C3 detects the hub's Wi-Fi channel automatically.
 4. Open `http://<hub-ip>/` (shown on LCD page 3) for the local Web Server (`T07`).
 
 ## OTA (`T14`)
