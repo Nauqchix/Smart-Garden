@@ -12,8 +12,10 @@ See [`DEVICE_CONTRACT.md`](DEVICE_CONTRACT.md) for JSON payloads, RPC methods, S
 - Bind the dashboard entity aliases to your `sg-hub` and `sg-field-node` devices, and map telemetry widgets to `soil_pct`, `temperature`, `humidity`, `lux`, `rain_pct`, `relay_on`, and `garden_state`.
 
 ## 3. RuleChain (`T12`) & Alarms (`T13`)
-- Configure the **Device Profile Alarm Rules (`T13`)** in Section 3 of `DEVICE_CONTRACT.md` (`Dry Soil`, `Flood Risk`, `Heat Stress`, `DHT Sensor Error`, `Node 1 Offline`).
-- Build and export your **Smart Garden RuleChain (`T12`)** (e.g., rain-safety interlock / threshold alert notification flow) into `coreiot/rulechains/`.
+- Configure the **Device Profile Alarm Rules (`T13`)** in Section 3 of `DEVICE_CONTRACT.md`: `sg-hub` profile → `Dry Soil`, `Heat Stress`, `DHT Sensor Error`, `Node 1 Offline`; `sg-field-node` profile → `Flood Risk`.
+- Import [`rulechains/smart_garden_rules.json`](rulechains/smart_garden_rules.json) (**Rule chains → Import**) and set it as the default rule chain of both device profiles. Besides saving telemetry and routing RPCs it runs two smart rules (`T12`), each logging what it did to the `rule_action` telemetry key of its device:
+  - **Dry-soil rescue** (`sg-hub`): hub in `MANUAL`, pump off and `soil_pct < 20` → RPC `setMode("AUTO")`, at most once every 30 min.
+  - **Rain interlock** (`sg-field-node`): pump on and `rain_pct >= 50` → gateway RPC `setRelay(false)`, at most once every 15 s. The hub already stops `AUTO`/`SCHEDULE`/`AI` runs on rain but keeps `MANUAL` runs going; this rule covers those too.
 
 ## 4. OTA Firmware Update (`T14`)
 1. Flash initial firmware `v2.0.0` (`board_build.partitions = min_spiffs.csv`).
