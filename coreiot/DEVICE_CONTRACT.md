@@ -44,6 +44,13 @@ MQTT: `app.coreiot.io:1883`, username = `sg-hub` device access token.
 | `setMode` | `"MANUAL"` / `"AUTO"` / `"SCHEDULE"` / `"AI"` | Change irrigation mode (persisted in NVS, synced to C3) |
 | `getState` | – | Returns full telemetry JSON |
 
+Pump rules (hub firmware 2.0.2):
+- `setPump true` in any mode starts a manual run; `setPump false` stops any run and blocks automatic starts for 60 s.
+- Changing mode hands the pump to the new mode: a manual run stops unless the new mode is `MANUAL` (AUTO restarts at once if the soil is dry).
+- In `AUTO` / `SCHEDULE` / `AI`, `rain_pct >= 70` stops every run, manual ones included, and refuses `setPump true` (same rule as the C3 fail-safe).
+- After the 15-min safety cut-off, automatic modes wait 10 min before watering again.
+- The hub resends the relay command until the C3 reports the same relay state; the C3 switches the relay off by itself if the hub is silent for 60 s.
+
 Reply on `v1/devices/me/rpc/response/{id}` (`{"success":true, ...}` or `{"success":false,"error":"..."}`).
 
 ### Shared Attributes (`v1/devices/me/attributes`, requested on boot + subscribed)

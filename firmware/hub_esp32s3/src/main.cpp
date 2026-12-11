@@ -41,6 +41,7 @@ Preferences prefs;
 bool lastSentRelayCmd = false;
 bool lastSentAutoMode = true;
 bool relaySyncInit = false;
+uint32_t lastRelayTxMs = 0;
 
 bool lastPublishedPump = false;
 Mode lastPublishedMode = Mode::AUTO;
@@ -77,16 +78,34 @@ const char *gardenState() {
     return "NORMAL";
 }
 
+// Keeps the C3 relay equal to irr.pumpOn().
+//  - new state (pump/mode changed) or a forced send: send now, retry every RELAY_RETRY_MS
+//    while the radio refuses it (before: retried every 5 ms loop and flooded the log)
+//  - the C3 reports its real relay state every 2 s: if that still differs from the hub
+//    (packet lost, C3 rebooted, C3 hub-lost fail-safe) resend every RELAY_RESYNC_MS.
+//    Before, a lost command was never repeated and the relay stayed wrong until the next
+//    state change, so the dashboard showed AUTO/WATERING with the relay OFF.
 void syncRelayToNode1(bool force = false) {
     const bool desiredRelay = irr.pumpOn();
     const bool isAuto = irr.mode() != Mode::MANUAL;
     if (!node1::hasPeer()) return;
-    if (force || !relaySyncInit || desiredRelay != lastSentRelayCmd || isAuto != lastSentAutoMode) {
-        if (node1::sendCommand(desiredRelay, isAuto)) {
-            lastSentRelayCmd = desiredRelay;
-            lastSentAutoMode = isAuto;
-            relaySyncInit = true;
+    const uint32_t now = millis();
+    const bool changed = !relaySyncInit || desiredRelay != lastSentRelayCmd || isAuto != lastSentAutoMode;
+    const bool mismatch = n1.online && n1.relayOn != desiredRelay;
+    if (!force) {
+        if (changed) {
+            if (lastRelayTxMs && now - lastRelayTxMs < RELAY_RETRY_MS) return;
+        } else if (mismatch) {
+            if (now - lastRelayTxMs < RELAY_RESYNC_MS) return;
+        } else {
+            return;
         }
+    }
+    lastRelayTxMs = now;
+    if (node1::sendCommand(desiredRelay, isAuto)) {
+        lastSentRelayCmd = desiredRelay;
+        lastSentAutoMode = isAuto;
+        relaySyncInit = true;
     }
 }
 
@@ -187,7 +206,7 @@ bool onRpc(const char *method, JsonVariantConst params, JsonDocument &reply) {
         if (!readBool(params, on)) { reply["error"] = "params must be true/false"; return false; }
         const bool ok = cmdPump(on);
         reply["relay_on"] = irr.pumpOn();
-        if (!ok) reply["error"] = "a higher priority run is active";
+        if (!ok) reply["error"] = on ? "refused: higher priority run or flood interlock" : "pump still on";
         return ok;
     }
     if (!strcmp(method, "setMode")) {
@@ -269,8 +288,20 @@ void handleWifi(uint32_t now) {
     wifiPrinted = false;
     if (lastWifiTryMs && now - lastWifiTryMs < WIFI_RETRY_MS) return;
     lastWifiTryMs = now;
-    Serial.printf("[WIFI] connecting to %s\n", WIFI_SSID);
+    // status 1 = SSID not found, 4 = connect failed (usually wrong password), 6 = disconnected
+    const wl_status_t st = WiFi.status();
+    Serial.printf("[WIFI] connecting to %s (last status=%d)\n", WIFI_SSID, (int)st);
     WiFi.disconnect();
+    // SSID not found: list what the hub can see (2.4 GHz only), every 6th try
+    static uint8_t tries = 0;
+    if (st == WL_NO_SSID_AVAIL && (tries++ % 6) == 0) {
+        const int n = WiFi.scanNetworks();
+        Serial.printf("[WIFI] %s not found. %d network(s) visible:\n", WIFI_SSID, n);
+        for (int i = 0; i < n; ++i) {
+            Serial.printf("[WIFI]   \"%s\" ch=%d rssi=%d\n", WiFi.SSID(i).c_str(), WiFi.channel(i), WiFi.RSSI(i));
+        }
+        WiFi.scanDelete();
+    }
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 

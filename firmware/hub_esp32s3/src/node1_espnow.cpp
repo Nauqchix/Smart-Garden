@@ -105,7 +105,11 @@ bool sendCommand(bool relayOn, bool autoMode) {
     if (!esp_now_is_peer_exist(target)) {
         esp_now_peer_info_t peer{};
         memcpy(peer.peer_addr, target, 6);
-        peer.channel = static_cast<uint8_t>(WiFi.channel());
+        // channel 0 = "whatever the radio is on now". A fixed WiFi.channel() went stale as
+        // soon as the hub's Wi-Fi changed channel (reconnect / AP channel change) and every
+        // command then failed with "Peer channel is not equal to the home channel".
+        peer.channel = 0;
+        peer.ifidx = WIFI_IF_STA;
         peer.encrypt = false;
         if (esp_now_add_peer(&peer) != ESP_OK) {
             Serial.println("[ESPNOW] Failed to add C3 peer");
@@ -124,9 +128,14 @@ bool sendCommand(bool relayOn, bool autoMode) {
 
     const esp_err_t res = esp_now_send(
         target, reinterpret_cast<const uint8_t *>(&cmd), sizeof(cmd));
-    Serial.printf("[ESPNOW] TX cmd #%lu relay=%d auto=%d -> %s\n",
-                  static_cast<unsigned long>(cmd.seq), cmd.relay_cmd, cmd.auto_mode,
-                  res == ESP_OK ? "OK" : "ERR");
+    // failures are retried every RELAY_RETRY_MS: log them at most every 5 s
+    static uint32_t lastErrLogMs = 0;
+    if (res == ESP_OK || millis() - lastErrLogMs >= 5000) {
+        if (res != ESP_OK) lastErrLogMs = millis();
+        Serial.printf("[ESPNOW] TX cmd #%lu relay=%d auto=%d -> %s\n",
+                      static_cast<unsigned long>(cmd.seq), cmd.relay_cmd, cmd.auto_mode,
+                      res == ESP_OK ? "OK" : esp_err_to_name(res));
+    }
     return res == ESP_OK;
 }
 

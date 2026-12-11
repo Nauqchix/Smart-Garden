@@ -74,6 +74,101 @@ void test_manual_on_works_without_field_node_data() {
     TEST_ASSERT_TRUE(irr.pumpOn());
 }
 
+// --- bug: a pump switched on by hand kept running after switching to AUTO ---
+
+void test_switch_to_auto_stops_manual_run_when_soil_is_wet() {
+    Irrigation irr;
+    irr.setMode(Mode::MANUAL, 0);
+    irr.manual(true, 1000, 70);
+    irr.tick(2000, fieldNode(70), kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+    irr.setMode(Mode::AUTO, 3000);
+    irr.tick(3000, fieldNode(70), kNoClock);
+    TEST_ASSERT_FALSE(irr.pumpOn());
+}
+
+void test_switch_to_auto_hands_dry_soil_to_profile() {
+    Irrigation irr;
+    irr.setMode(Mode::MANUAL, 0);
+    irr.manual(true, 1000, 20);
+    irr.setMode(Mode::AUTO, 2000);
+    irr.tick(2000, fieldNode(20), kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+    TEST_ASSERT_EQUAL_INT((int)Trigger::PROFILE, (int)irr.trigger());
+}
+
+void test_switch_to_manual_keeps_manual_run() {
+    Irrigation irr;  // AUTO
+    irr.tick(1000, fieldNode(70), kNoClock);
+    irr.manual(true, 1500, 70);  // manual override in AUTO
+    irr.setMode(Mode::MANUAL, 2000);
+    irr.tick(2500, fieldNode(70), kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+    TEST_ASSERT_EQUAL_INT((int)Trigger::MANUAL, (int)irr.trigger());
+}
+
+// --- bug: AUTO restarted at once after the 15-min safety cut-off (probe reading dry) ---
+
+void test_auto_waits_after_max_run_cutoff() {
+    Irrigation irr;
+    irr.tick(1000, fieldNode(0), kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+    const uint32_t cut = 1000 + MAX_PUMP_RUN_S * 1000UL;
+    irr.tick(cut, fieldNode(0), kNoClock);
+    TEST_ASSERT_FALSE(irr.pumpOn());
+    irr.tick(cut + 1000, fieldNode(0), kNoClock);
+    TEST_ASSERT_FALSE(irr.pumpOn());
+    irr.tick(cut + MAX_RUN_COOLDOWN_S * 1000UL + 1000, fieldNode(0), kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+}
+
+void test_manual_off_does_not_shorten_cooldown() {
+    Irrigation irr;
+    irr.tick(1000, fieldNode(0), kNoClock);
+    const uint32_t cut = 1000 + MAX_PUMP_RUN_S * 1000UL;
+    irr.tick(cut, fieldNode(0), kNoClock);  // safety cut-off -> 10 min cooldown
+    irr.manual(false, cut + 1000, 0);       // 60 s manual lockout must not replace it
+    irr.tick(cut + (MANUAL_OFF_LOCKOUT_S + 5) * 1000UL, fieldNode(0), kNoClock);
+    TEST_ASSERT_FALSE(irr.pumpOn());
+}
+
+// --- bug: hub kept a manual run "on" while the C3 rain fail-safe had cut the relay ---
+
+void test_flood_stops_manual_override_in_auto() {
+    Irrigation irr;  // AUTO
+    irr.tick(1000, fieldNode(70), kNoClock);
+    irr.manual(true, 1500, 70);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+    SensorData flood = fieldNode(70);
+    flood.rainPct = FLOOD_RAIN_PCT;
+    irr.tick(2000, flood, kNoClock);
+    TEST_ASSERT_FALSE(irr.pumpOn());
+    TEST_ASSERT_FALSE(irr.manual(true, 2500, 70));  // refused while flooding in AUTO
+    TEST_ASSERT_FALSE(irr.pumpOn());
+}
+
+void test_manual_mode_ignores_flood_interlock() {
+    Irrigation irr;
+    irr.setMode(Mode::MANUAL, 0);
+    SensorData flood = fieldNode(70);
+    flood.rainPct = 90;
+    irr.tick(1000, flood, kNoClock);
+    TEST_ASSERT_TRUE(irr.manual(true, 1500, 70));
+    irr.tick(2000, flood, kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+}
+
+void test_manual_off_in_auto_blocks_restart_for_lockout() {
+    Irrigation irr;
+    irr.tick(1000, fieldNode(20), kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+    irr.manual(false, 2000, 20);
+    irr.tick(3000, fieldNode(20), kNoClock);
+    TEST_ASSERT_FALSE(irr.pumpOn());
+    irr.tick(2000 + (MANUAL_OFF_LOCKOUT_S + 1) * 1000UL, fieldNode(20), kNoClock);
+    TEST_ASSERT_TRUE(irr.pumpOn());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_auto_does_not_start_before_field_node_reports);
@@ -82,5 +177,13 @@ int main(int, char **) {
     RUN_TEST(test_ai_does_not_start_without_field_node_data);
     RUN_TEST(test_schedule_does_not_start_without_field_node_data);
     RUN_TEST(test_manual_on_works_without_field_node_data);
+    RUN_TEST(test_switch_to_auto_stops_manual_run_when_soil_is_wet);
+    RUN_TEST(test_switch_to_auto_hands_dry_soil_to_profile);
+    RUN_TEST(test_switch_to_manual_keeps_manual_run);
+    RUN_TEST(test_auto_waits_after_max_run_cutoff);
+    RUN_TEST(test_manual_off_does_not_shorten_cooldown);
+    RUN_TEST(test_flood_stops_manual_override_in_auto);
+    RUN_TEST(test_manual_mode_ignores_flood_interlock);
+    RUN_TEST(test_manual_off_in_auto_blocks_restart_for_lockout);
     return UNITY_END();
 }

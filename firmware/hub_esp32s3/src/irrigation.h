@@ -65,6 +65,8 @@ private:
     void stop(uint32_t nowMs, int soilPct);
     void pushEvent(const IrrigationEvent &ev);
     bool allowedInMode(Trigger t) const;
+    void lockFor(uint32_t nowMs, uint32_t seconds);  // block automatic starts; never shortens a longer lock
+    bool flooding() const { return mode_ != Mode::MANUAL && lastFieldOk_ && lastRain_ >= FLOOD_RAIN_PCT; }
 
     Mode mode_ = Mode::AUTO;
     int minSoil_ = DEFAULT_MIN_SOIL;
@@ -80,6 +82,8 @@ private:
     uint32_t lockUntilMs_ = 0;  // AUTO/AI blocked until then (manual OFF / AI cooldown)
     bool lockSet_ = false;
     int lastSoil_ = 0;
+    int lastRain_ = 0;
+    bool lastFieldOk_ = false;
 
     IrrigationEvent events_[MAX_EVENTS] = {};
     size_t evHead_ = 0, evCount_ = 0;

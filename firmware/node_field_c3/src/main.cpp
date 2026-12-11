@@ -22,6 +22,7 @@ bool sendNow = false;  // report right after a command so the hub learns the new
 Preferences prefs;
 uint8_t wifiChannel = WIFI_CHANNEL;  // channel currently used for ESP-NOW
 uint8_t failStreak = 0;              // consecutive packets the hub did not ACK
+uint32_t lastHubSeenMs = 0;          // last ACK or command from the hub
 
 void setChannel(uint8_t ch) {
     esp_wifi_set_promiscuous(true);
@@ -176,6 +177,7 @@ void setup() {
 void loop() {
     if (pendingCommand) {
         pendingCommand = false;
+        lastHubSeenMs = millis();
         applyRelay(targetRelayOn);
         sendNow = true;
         Serial.printf("[C3] Command received -> Relay=%s, Auto=%s\n",
@@ -199,6 +201,11 @@ void loop() {
             applyRelay(false);
             Serial.println("[C3] Fail-safe: Heavy rain detected -> Relay forced OFF");
         }
+        // Hub-lost fail-safe: never leave the pump running without a controller.
+        if (currentRelayOn && now - lastHubSeenMs >= HUB_LOST_RELAY_OFF_MS) {
+            applyRelay(false);
+            Serial.println("[C3] Fail-safe: hub silent for 60 s -> Relay forced OFF");
+        }
 
         FieldTelemetryPacket pkt{};
         pkt.magic = SG_PROTO_MAGIC;
@@ -220,6 +227,7 @@ void loop() {
         }
         if (ack == 1) {
             failStreak = 0;
+            lastHubSeenMs = millis();
         } else if (failStreak < 255) {
             ++failStreak;
         }

@@ -35,3 +35,6 @@ constexpr uint8_t HUB_MAC[6] = {0x98, 0xA3, 0x16, 0xEB, 0xC8, 0x68};
 
 constexpr unsigned long SEND_INTERVAL_MS = 2000;
 constexpr uint8_t RAIN_FAILSAFE_PCT = 70;
+// Relay ON but the hub has not ACKed or sent anything for this long (hub off / rebooting):
+// switch the pump off locally. The hub turns it back on when it returns, if still needed.
+constexpr uint32_t HUB_LOST_RELAY_OFF_MS = 60000;

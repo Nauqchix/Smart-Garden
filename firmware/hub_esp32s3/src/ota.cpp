@@ -45,9 +45,32 @@ String urlEncode(const String &s) {
     return out;
 }
 
+// "2.0.10" -> compares part by part as numbers. <0: a older, 0: same, >0: a newer
+int compareVersions(const char *a, const char *b) {
+    while (*a || *b) {
+        const long x = strtol(a, const_cast<char **>(&a), 10);
+        const long y = strtol(b, const_cast<char **>(&b), 10);
+        if (x != y) return x < y ? -1 : 1;
+        if (*a == '.') ++a;
+        else if (*a) return 0;  // non-numeric suffix: treat as equal from here
+        if (*b == '.') ++b;
+        else if (*b) return 0;
+    }
+    return 0;
+}
+
 void evaluate() {
     if (!havePackage) return;
-    if (title == FW_TITLE && version == FW_VERSION) {
+    // Only install a newer package for this device. Before, any version that differed was
+    // installed, so a USB-flashed 2.0.2 hub downgraded itself to the 2.0.1 package still
+    // assigned on CoreIOT as soon as it got online.
+    if (title != FW_TITLE || compareVersions(version.c_str(), FW_VERSION) < 0) {
+        isPending = false;
+        Serial.printf("[OTA] ignoring package %s %s (running %s %s, only newer versions install)\n",
+                      title.c_str(), version.c_str(), FW_TITLE, FW_VERSION);
+        return;
+    }
+    if (compareVersions(version.c_str(), FW_VERSION) == 0) {
         isPending = false;
         if (!reportedUpdated) {  // tells CoreIOT the assigned package is now running
             report("UPDATED");
